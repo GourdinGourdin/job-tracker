@@ -11,8 +11,8 @@ from datetime import date
 import pandas as pd
 import streamlit as st
 
-from ui_common import STATUS_LABELS, has, logo_html, score_level
-from ui_split import _act, _go, detail_pane
+from ui_common import STATUS_LABELS, has, logo_html, merge_groups, score_level
+from ui_split import _act, _go, detail_pane, job_keys
 
 BOARD = ["saved", "applied", "interview"]
 FOLDED = ["offer", "rejected"]
@@ -55,11 +55,11 @@ def _card(job):
             if nxt:
                 st.button(STATUS_LABELS[nxt], icon=":material/arrow_forward:", key=f"pl_next_{k}",
                           help=f"Move to {STATUS_LABELS[nxt]}",
-                          on_click=_act, args=("pl", k, f"{job['title']} · {job['company']}", nxt, None, None))
+                          on_click=_act, args=("pl", job_keys(job), f"{job['title']} · {job['company']}", nxt, None, None))
 
 
 def render_pipeline_tab(all_jobs: pd.DataFrame):
-    apps = all_jobs[all_jobs["status"].isin(BOARD + FOLDED)]
+    apps = merge_groups(all_jobs[all_jobs["status"].isin(BOARD + FOLDED)])  # a job in several cities: one card
     if apps.empty:
         st.info("No applications yet. In Triage or Explore, click **Save** or **Applied** on a job to add it here.")
         return

@@ -7,7 +7,7 @@ import streamlit as st
 
 from locations import SUGGESTIONS, matches
 from scoring import CONTRACT_TYPES, ROLE_FAMILIES
-from ui_common import ALL_STATUSES, CATEGORIES, WORK_MODES, load_jobs
+from ui_common import ALL_STATUSES, CATEGORIES, WORK_MODES, load_jobs, merge_groups
 from ui_split import split_view
 
 DATE_WINDOWS = {"Any time": None, "Last 24 hours": 1, "Last 7 days": 7, "Last 30 days": 30}
@@ -145,10 +145,10 @@ def apply_filters(jobs: pd.DataFrame, f: dict) -> pd.DataFrame:
 def render_jobs_tab():
     jobs = load_jobs(include_closed=True)
     filters = filter_panel(jobs)
-    view = apply_filters(jobs, filters)
+    view = merge_groups(apply_filters(jobs, filters))  # a job listed in several cities is one row
     # How many jobs the AI rules hide with the same filters (to explain the counts).
     hidden = 0 if filters["f_show_hidden"] else int(
-        apply_filters(jobs, {**filters, "f_show_hidden": True})["hidden_reason"].notna().sum())
+        merge_groups(apply_filters(jobs, {**filters, "f_show_hidden": True}))["hidden_reason"].notna().sum())
 
     bar = st.container(horizontal=True, wrap=True, gap="medium", vertical_alignment="center")
     bar.segmented_control("Status", list(STATUS_VIEWS), key="f_status", label_visibility="collapsed",

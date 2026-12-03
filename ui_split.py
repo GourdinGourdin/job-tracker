@@ -20,6 +20,7 @@ import streamlit as st
 
 import db
 from prefilter import is_vie_or_graduate
+from locations import short_label
 from ui_common import (ALL_STATUSES, CATEGORIES, DISMISS_REASONS, PIPELINE_STATUSES, STATUS_LABELS,
                        WORK_MODES, ago, bump_data, has, logo_html, score_level)
 
@@ -34,19 +35,20 @@ def _go(prefix: str, key: str):
     st.session_state[f"{prefix}_cur"] = key
 
 
-def _act(prefix: str, job_key: str, title: str, status: str, reason: str | None, next_key: str | None):
-    db.set_status(job_key, status, dismiss_reason=reason)
+def _act(prefix: str, job_keys, title: str, status: str, reason: str | None, next_key: str | None):
+    """`job_keys`: one key, or every posting of a job listed in several cities."""
+    db.set_status(job_keys, status, dismiss_reason=reason)
     bump_data()
     st.session_state.toast = f"{STATUS_DONE.get(status, STATUS_LABELS.get(status, status))}: {title}"
     if next_key:
         st.session_state[f"{prefix}_cur"] = next_key
 
 
-def _save_pipeline(job_key: str, form_key: str):
+def _save_pipeline(job_keys, form_key: str):
     values = {name: st.session_state[f"{form_key}_{name}"]
               for name in ("status", "next_step", "next_step_date", "contact", "notes")}
     values = {k: (v.isoformat() if isinstance(v, date) else (v or None)) for k, v in values.items()}
-    db.update_application(job_key, values)
+    db.update_application(job_keys, values)
     bump_data()
     st.session_state.toast = "Application updated"
 
@@ -175,6 +177,24 @@ def _description_html(text) -> str:
     return f'<div class="jdesc">{"".join(blocks)}</div>'
 
 
+def job_keys(job) -> tuple:
+    """Every posting a row stands for (several when the job is listed in several cities)."""
+    keys = job.get("group_keys")
+    return tuple(keys) if isinstance(keys, (tuple, list)) else (job["key"],)
+
+
+def _locations_html(job) -> str:
+    """Every posting of a job listed in several cities, each with its own link.
+    Empty for a single posting."""
+    urls, locations = job.get("group_urls"), job.get("group_locations")
+    if not isinstance(urls, (tuple, list)) or len(urls) < 2:
+        return ""
+    links = "".join(
+        f'<li><a href="{html.escape(url)}" target="_blank">{html.escape(short_label(loc) if has(loc) else "Location not given")}</a></li>'
+        for url, loc in zip(urls, locations))
+    return f'<div class="dlocs"><b>Posted {len(urls)} times, in:</b><ul>{links}</ul></div>'
+
+
 def detail_pane(job, prefix: str, next_key: str | None):
     """Everything about one job. `next_key` is where Save/Dismiss jumps to (None = stay)."""
     k = f"{prefix}_{job['key']}"
@@ -205,41 +225,43 @@ def detail_pane(job, prefix: str, next_key: str | None):
     for label, field in (("Hidden by the AI rules", "hidden_reason"), ("Removed by the pre-filter", "filtered_reason")):
         if has(job[field]):
             head += f'<div class="dwarn">{label}: {html.escape(str(job[field]))}</div>'
+    head += _locations_html(job)
     st.markdown(head, unsafe_allow_html=True)
 
     # ---- actions
     title = f"{job['title']} · {job['company']}"
+    keys = job_keys(job)  # Save, Applied and Dismiss apply to every city's posting
     status = job["status"]
     with st.container(horizontal=True, gap="small", key=f"actions_{prefix}"):
         if status == "dismissed":
-            st.button("Restore", icon=":material/undo:", key=f"restore_{k}", on_click=_act, args=(prefix, job["key"], title, "new", None, None))
+            st.button("Restore", icon=":material/undo:", key=f"restore_{k}", on_click=_act, args=(prefix, keys, title, "new", None, None))
         else:
             st.button("Saved" if status == "saved" else "Save", icon=":material/bookmark:", key=f"save_{k}",
                       type="primary", disabled=status != "new",
-                      on_click=_act, args=(prefix, job["key"], title, "saved", None, next_key))
+                      on_click=_act, args=(prefix, keys, title, "saved", None, next_key))
             st.button("Applied", icon=":material/check_circle:", key=f"applied_{k}",
                       disabled=status in ("applied", "interview", "offer"),
-                      on_click=_act, args=(prefix, job["key"], title, "applied", None, next_key))
+                      on_click=_act, args=(prefix, keys, title, "applied", None, next_key))
             with st.popover("Dismiss", icon=":material/close:",
                             help="Your reasons teach the AI scoring what you don't want."):
                 st.button("Just dismiss", key=f"dismiss_{k}", type="primary", width="stretch",
-                          on_click=_act, args=(prefix, job["key"], title, "dismissed", None, next_key))
+                          on_click=_act, args=(prefix, keys, title, "dismissed", None, next_key))
                 st.caption("Or say why:")
                 for i, reason in enumerate(DISMISS_REASONS[:-1]):
                     st.button(reason, key=f"why{i}_{k}", type="tertiary", width="stretch",
-                              on_click=_act, args=(prefix, job["key"], title, "dismissed", reason, next_key))
+                              on_click=_act, args=(prefix, keys, title, "dismissed", reason, next_key))
         st.link_button("Open posting", job["url"], icon=":material/open_in_new:", key=f"open_{k}")
 
     if status == "dismissed" and has(job["dismiss_reason"]):
         st.caption(f"Dismissed: {job['dismiss_reason']}")
 
     if status in PIPELINE_STATUSES:
-        pipeline_form(job, k)
+        pipeline_form(job, k, keys)
 
     st.markdown(_description_html(job["description"]), unsafe_allow_html=True)
 
 
-def pipeline_form(job, k: str):
+def pipeline_form(job, k: str, keys: tuple):
     """Status, next step, date, contact and notes of an application."""
     form_key = f"pipe_{k}"
     with st.form(form_key, border=True):
@@ -253,7 +275,7 @@ def pipeline_form(job, k: str):
         d, e = st.columns([1, 2])
         d.text_input("Contact", value=job["contact"] if has(job["contact"]) else "", key=f"{form_key}_contact")
         e.text_input("Notes", value=job["notes"] if has(job["notes"]) else "", key=f"{form_key}_notes")
-        st.form_submit_button("Save application", on_click=_save_pipeline, args=(job["key"], form_key))
+        st.form_submit_button("Save application", on_click=_save_pipeline, args=(keys, form_key))
 
 
 # -------------------------------------------------------------- split view

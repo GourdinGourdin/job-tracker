@@ -11,6 +11,7 @@ import os
 import shutil
 import json
 import sqlite3
+from collections.abc import Iterable
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -326,34 +327,45 @@ def jobs_dataframe(include_closed: bool = False) -> pd.DataFrame:
         return pd.read_sql_query(query, conn)
 
 
-def set_status(key: str, status: str, dismiss_reason: str | None = None) -> None:
+def _keys(keys: str | Iterable[str]) -> list[str]:
+    """One job key, or several (every posting of a job listed in several cities)."""
+    return [keys] if isinstance(keys, str) else list(keys)
+
+
+def set_status(keys: str | Iterable[str], status: str, dismiss_reason: str | None = None) -> None:
+    """Set the status of one job, or of every posting in a group, in one statement."""
+    keys = _keys(keys)
+    marks = ", ".join("?" * len(keys))
     with connect() as conn:
         conn.execute(
-            """
+            f"""
             UPDATE jobs SET status = ?, status_updated_at = ?,
                 dismiss_reason = COALESCE(?, dismiss_reason),
                 applied_at = CASE WHEN ? = 'applied' AND applied_at IS NULL THEN ? ELSE applied_at END
-            WHERE key = ?
+            WHERE key IN ({marks})
             """,
-            (status, now(), dismiss_reason, status, now()[:10], key),
+            (status, now(), dismiss_reason, status, now()[:10], *keys),
         )
 
 
 APPLICATION_FIELDS = ("status", "applied_at", "contact", "notes", "next_step", "next_step_date")
 
 
-def update_application(key: str, fields: dict) -> None:
+def update_application(keys: str | Iterable[str], fields: dict) -> None:
+    """Save the application form, on one job or on every posting in a group."""
+    keys = _keys(keys)
     fields = {k: v for k, v in fields.items() if k in APPLICATION_FIELDS}
     if not fields:
         return
+    marks = ", ".join("?" * len(keys))
     with connect() as conn:
-        old = conn.execute("SELECT status FROM jobs WHERE key = ?", (key,)).fetchone()
+        old = conn.execute("SELECT status FROM jobs WHERE key = ?", (keys[0],)).fetchone()
         if old and fields.get("status", old["status"]) != old["status"]:
-            set_status(key, fields["status"])  # also stamps the date and applied_at
+            set_status(keys, fields["status"])  # also stamps the date and applied_at
         fields.pop("status", None)
         if fields:
             assignments = ", ".join(f"{k} = ?" for k in fields)
-            conn.execute(f"UPDATE jobs SET {assignments} WHERE key = ?", (*fields.values(), key))
+            conn.execute(f"UPDATE jobs SET {assignments} WHERE key IN ({marks})", (*fields.values(), *keys))
 
 
 # ------------------------------------------------------------------ scoring

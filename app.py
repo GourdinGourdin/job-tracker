@@ -19,7 +19,7 @@ import db
 from fetchers import FETCHERS
 from models import Company
 from ui_common import (CATEGORIES, below_shelf, days_since, header_counts, inject_css, load_jobs, logo_url,
-                       search_jobs, triage_queue)
+                       merge_groups, search_jobs, triage_queue)
 from ui_jobs import render_jobs_tab
 from ui_pipeline import render_pipeline_tab
 from ui_split import split_view
@@ -87,7 +87,7 @@ def caught_up():
                 f'<div>{fetched_ago(last_run)}. The next update runs automatically tomorrow at 07:30.</div></div>',
                 unsafe_allow_html=True)
     update_jobs_button("update_caught_up")
-    saved = all_jobs[(all_jobs["status"] == "saved") & (all_jobs["closed"] == 0)]
+    saved = merge_groups(all_jobs[(all_jobs["status"] == "saved") & (all_jobs["closed"] == 0)])
     if len(saved):
         st.markdown("**Saved but not applied yet**, best fit first:")
         for _, job in saved.sort_values("fit_score", ascending=False).head(5).iterrows():
@@ -99,15 +99,17 @@ if tab_triage.open:
     with tab_triage:
         # The list is frozen when you open it, so jobs don't jump around while
         # you work. Refresh picks up jobs that arrived since.
+        # It holds every posting, so a job listed in several cities stays one row.
+        queue_keys = [k for keys in queue["group_keys"] for k in keys]
         if "triage_keys" not in st.session_state:
-            st.session_state.triage_keys = queue["key"].tolist()
+            st.session_state.triage_keys = queue_keys
         by_key = all_jobs.set_index("key", drop=False)
         # Keep jobs still waiting, plus the ones you handled (shown struck/tagged);
         # drop jobs cut by a rule or closed since the list was built.
         handled = set(all_jobs.loc[all_jobs["status"] != "new", "key"])
-        waiting = set(queue["key"])
+        waiting = set(queue_keys)
         snapshot = [k for k in st.session_state.triage_keys if k in waiting or k in handled]
-        view = by_key.loc[snapshot].reset_index(drop=True)
+        view = merge_groups(by_key.loc[snapshot].reset_index(drop=True))
         triage_sort = st.session_state.get("triage_sort") or "Best score"
         if triage_sort == "Newest":
             view = view.sort_values("date", ascending=False)
@@ -122,7 +124,8 @@ if tab_triage.open:
             view = view[~low]
         view = view.reset_index(drop=True)
         left = int(((view["status"] == "new") & view["seen_at"].isna()).sum()) if len(view) else 0
-        arrived = len(set(queue["key"]) - set(snapshot))
+        in_list = set(snapshot)
+        arrived = sum(not in_list.intersection(keys) for keys in queue["group_keys"])
 
         if view.empty and not n_low:
             caught_up()
