@@ -9,7 +9,7 @@ import streamlit as st
 
 import db
 from locations import is_remote, short_label
-from scoring import CONTRACT_TYPES, ROLE_FAMILIES
+from scoring import CONTRACT_TYPES, ROLE_FAMILIES, START_WINDOW, start_timing
 
 PIPELINE_STATUSES = ["saved", "applied", "interview", "offer", "rejected"]
 ALL_STATUSES = ["new"] + PIPELINE_STATUSES + ["dismissed"]
@@ -75,7 +75,19 @@ def _load_jobs(include_closed: bool, version: int) -> pd.DataFrame:
     df["fit_score"] = pd.to_numeric(df["fit_score"])
     df["role_label"] = df["role_family"].map(ROLE_FAMILIES)
     df["contract_label"] = df["contract_type"].map(CONTRACT_TYPES)
+    df["start_timing"] = df["start_month"].map(start_timing)  # good / too_early / late / unknown
     return df
+
+
+_first, _last = (pd.Timestamp(f"{month}-01") for month in START_WINDOW)
+FITS_START_HELP = (f"Hides jobs that start before {_first:%B %Y} or after {_last:%B %Y}. "
+                   "Jobs whose posting gives no start date stay.")
+
+
+def fits_start(jobs: pd.DataFrame) -> pd.Series:
+    """The "Fits my start date" filter: keeps jobs starting in the window and
+    jobs whose posting gives no start date (most of them)."""
+    return jobs["start_timing"].isin(["good", "unknown"])
 
 
 # Extra styles for the job cards, tuned for the light cream theme

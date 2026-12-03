@@ -18,8 +18,8 @@ import streamlit as st
 import db
 from fetchers import FETCHERS
 from models import Company
-from ui_common import (CATEGORIES, below_shelf, days_since, header_counts, inject_css, load_jobs, logo_url,
-                       search_jobs, triage_queue)
+from ui_common import (CATEGORIES, FITS_START_HELP, below_shelf, days_since, fits_start, header_counts, inject_css, load_jobs,
+                       logo_url, search_jobs, triage_queue)
 from ui_jobs import render_jobs_tab
 from ui_pipeline import render_pipeline_tab
 from ui_split import split_view
@@ -119,6 +119,8 @@ if tab_triage.open:
         show_low = st.session_state.get("triage_show_low", False)
         if not show_low:
             view = view[~low]
+        if st.session_state.get("triage_fits_start", False):
+            view = view[fits_start(view)]
         view = view.reset_index(drop=True)
         left = int(((view["status"] == "new") & view["seen_at"].isna()).sum()) if len(view) else 0
         arrived = len(set(queue["key"]) - set(snapshot))
@@ -139,6 +141,8 @@ if tab_triage.open:
                 if n_low:
                     st.toggle(f"Show {n_low} lower scores", key="triage_show_low",
                               help="Jobs scoring under 55. Hiding them changes nothing in your data.")
+                st.toggle("Fits my start date", key="triage_fits_start",
+                          help=FITS_START_HELP)
                 st.space("stretch")
                 if st.button(f"Refresh · {arrived} new" if arrived else "Refresh", icon=":material/sync:",
                              type="tertiary", key="triage_refresh",

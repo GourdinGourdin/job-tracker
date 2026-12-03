@@ -27,6 +27,26 @@ def _days_in_stage(job) -> str:
     return "today" if days < 1 else f"{days} d in stage"
 
 
+def _deadline_html(job) -> str:
+    """'Apply by 15 Jan 2027'. Red once the date has passed, while you still
+    have to apply (on a Saved card). After applying, it is just a reminder."""
+    when = pd.to_datetime(job["apply_by"], errors="coerce")
+    if pd.isna(when):
+        return ""
+    overdue = when.date() < date.today() and job["status"] == "saved"
+    text = f"Deadline passed: {when:%d %b %Y}" if overdue else f"Apply by {when:%d %b %Y}"
+    return f'<div class="pc-next{" overdue" if overdue else ""}">{text}</div>'
+
+
+def by_urgency(group: pd.DataFrame) -> pd.DataFrame:
+    """Nearest application deadline first; cards with no deadline after them,
+    most recently moved first."""
+    deadline = pd.to_datetime(group["apply_by"], errors="coerce")
+    return (group.assign(_deadline=deadline)
+            .sort_values(["_deadline", "status_updated_at"], ascending=[True, False], na_position="last")
+            .drop(columns="_deadline"))
+
+
 def _card(job):
     k = job["key"]
     score = job["fit_score"]
@@ -38,6 +58,9 @@ def _card(job):
     if job["closed"]:
         meta.append("⚠ posting closed")
     lines.append(f'<div class="pc-meta">{" · ".join(m for m in meta if m)}</div>')
+    deadline = _deadline_html(job)
+    if deadline:
+        lines.append(deadline)
     if has(job["next_step"]) or has(job["next_step_date"]):
         when = pd.to_datetime(job["next_step_date"], errors="coerce")
         overdue = pd.notna(when) and when.date() < date.today()
@@ -67,7 +90,7 @@ def render_pipeline_tab(all_jobs: pd.DataFrame):
 
     columns = st.columns(len(BOARD), gap="small")
     for col, status in zip(columns, BOARD):
-        group = apps[apps["status"] == status]
+        group = by_urgency(apps[apps["status"] == status])
         with col:
             st.markdown(f'<div class="pcol-head">{STATUS_LABELS[status]} <span>{len(group)}</span></div>',
                         unsafe_allow_html=True)
@@ -78,7 +101,7 @@ def render_pipeline_tab(all_jobs: pd.DataFrame):
 
     folded = st.columns(len(FOLDED), gap="small")
     for col, status in zip(folded, FOLDED):
-        group = apps[apps["status"] == status]
+        group = by_urgency(apps[apps["status"] == status])
         with col.expander(f"{STATUS_LABELS[status]} · {len(group)}"):
             for _, job in group.iterrows():
                 _card(job)

@@ -138,6 +138,8 @@ EXTRA_COLUMNS = {
         "score_parts": "TEXT",       # JSON: the model's role/level/profile ratings (0-10)
         "matches": "TEXT",           # JSON list: short reasons it fits
         "concerns": "TEXT",          # JSON list: short concerns
+        "start_month": "TEXT",       # "YYYY-MM", "asap" or "unknown", from the posting
+        "apply_by": "TEXT",          # YYYY-MM-DD application deadline, from the posting
     },
     "companies": {
         "domain": "TEXT",            # e.g. mistral.ai, used for the logo
@@ -372,6 +374,22 @@ def jobs_to_score() -> list[sqlite3.Row]:
         ).fetchall()
 
 
+def jobs_to_rescore() -> list[sqlite3.Row]:
+    """Jobs you can currently see (scored, not hidden, not dismissed), to score
+    again in place after the scoring changes. Their old score stays until the new one."""
+    with connect() as conn:
+        return conn.execute(
+            """
+            SELECT j.key, j.ats_job_id, j.title, j.location, j.remote, j.department,
+                   j.employment_type, j.description, j.posted_at, j.url,
+                   c.id AS company_id, c.name AS company, c.category, c.starred, c.ats, c.ats_id
+            FROM jobs j JOIN companies c ON c.id = j.company_id
+            WHERE c.active = 1 AND j.closed = 0 AND j.filtered_reason IS NULL
+              AND j.fit_score IS NOT NULL AND j.hidden_reason IS NULL AND j.status != 'dismissed'
+            """
+        ).fetchall()
+
+
 def count_scoring_progress() -> dict:
     with connect() as conn:
         row = conn.execute(
@@ -400,14 +418,16 @@ def save_score(key: str, score: dict, hidden_reason: str | None, model: str) -> 
             """
             UPDATE jobs SET fit_score = ?, fit_reason = ?, role_family = ?, contract_type = ?,
                 years_required = ?, start_date_hint = ?, language = ?, hidden_reason = ?,
-                scored_at = ?, score_model = ?, score_parts = ?, matches = ?, concerns = ?
+                scored_at = ?, score_model = ?, score_parts = ?, matches = ?, concerns = ?,
+                start_month = ?, apply_by = ?
             WHERE key = ?
             """,
             (score["fit_score"], score["reason"], score["role_family"], score["contract_type"],
              score["years_required"], score["start_date_hint"], score["language"],
              hidden_reason, now(), model,
              json.dumps({k: score.get(k) for k in ("role_match", "level_match", "profile_match")}),
-             json.dumps(score.get("matches") or []), json.dumps(score.get("concerns") or []), key),
+             json.dumps(score.get("matches") or []), json.dumps(score.get("concerns") or []),
+             score.get("start_month"), score.get("apply_by"), key),
         )
 
 
