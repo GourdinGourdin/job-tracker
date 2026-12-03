@@ -5,8 +5,10 @@ here means that moving to a cloud database later (e.g. Supabase Postgres)
 only requires changing this file.
 """
 
+import gzip
 import hashlib
 import os
+import shutil
 import json
 import sqlite3
 from datetime import datetime, timezone
@@ -86,6 +88,32 @@ CREATE TABLE IF NOT EXISTS runs (
     log              TEXT
 );
 """
+
+
+BACKUP_DIR = DB_PATH.parent / "backups"
+BACKUPS_KEPT = 14
+
+
+def backup(dest_dir: Path | None = None, keep: int = BACKUPS_KEPT) -> Path:
+    """Copy the database to backups/tracker-YYYY-MM-DD.db.gz and keep the newest `keep`.
+    Uses SQLite's backup API, so it is safe while the dashboard is reading/writing."""
+    dest_dir = dest_dir or BACKUP_DIR
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    day = datetime.now().strftime("%Y-%m-%d")
+    raw = dest_dir / f"tracker-{day}.db"
+    src, dst = sqlite3.connect(DB_PATH), sqlite3.connect(raw)
+    try:
+        src.backup(dst)
+    finally:
+        src.close()
+        dst.close()
+    target = raw.with_suffix(".db.gz")
+    with open(raw, "rb") as fin, gzip.open(target, "wb", compresslevel=6) as fout:
+        shutil.copyfileobj(fin, fout)
+    raw.unlink()
+    for old in sorted(dest_dir.glob("tracker-*.db.gz"))[:-keep]:
+        old.unlink()
+    return target
 
 
 def now() -> str:

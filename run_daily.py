@@ -4,6 +4,7 @@ Run it by hand with:   uv run python run_daily.py
 (A LaunchAgent runs it every morning at 07:30.)
 
 Steps:
+  0. back up the database (backups/, newest 14 kept)
   1. load the company list (data/companies.yaml) into the database
   2. download each company's current postings (several companies at a time)
   3. apply the cheap pre-filter to each job
@@ -44,6 +45,10 @@ def fetch_one(company) -> list[Job]:
 
 def run(log=print) -> dict:
     db.init_db()
+    try:  # a failed backup must not stop the update
+        log(f"Backup: {db.backup().name}")
+    except Exception as error:
+        log(f"Backup FAILED: {error}")
     db.sync_companies(load_seed_companies())
     run_id = db.start_run()
 

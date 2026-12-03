@@ -9,6 +9,8 @@ Open a terminal in this folder (`job-tracker`), then:
 
 1. Jobs are fetched and scored automatically **every morning at 07:30** (LaunchAgent
    `com.jobtracker.daily`, log in `logs/daily.log`). If the Mac is asleep then, it runs when it wakes.
+   Each run first saves a compressed copy of the database in `backups/` (the 14 newest are kept).
+   To restore one: stop the dashboard, then `gunzip -c backups/tracker-YYYY-MM-DD.db.gz > tracker.db`.
    Run it now by hand with `launchctl kickstart gui/$(id -u)/com.jobtracker.daily`, or fetch directly (about 1 minute):
 
    ```bash
