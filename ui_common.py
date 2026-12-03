@@ -8,7 +8,8 @@ import pandas as pd
 import streamlit as st
 
 import db
-from locations import is_remote, short_label
+from locations import (CITY_INDEX, COUNTRY_BY_NAME, LOCATION_AREAS, REGION_BY_NAME, is_remote, norm,
+                       parse_location, short_label)
 from scoring import CONTRACT_TYPES, ROLE_FAMILIES
 
 PIPELINE_STATUSES = ["saved", "applied", "interview", "offer", "rejected"]
@@ -75,7 +76,80 @@ def _load_jobs(include_closed: bool, version: int) -> pd.DataFrame:
     df["fit_score"] = pd.to_numeric(df["fit_score"])
     df["role_label"] = df["role_family"].map(ROLE_FAMILIES)
     df["contract_label"] = df["contract_type"].map(CONTRACT_TYPES)
+    df["group"] = [job_group(company, title) for company, title in zip(df["company_id"], df["title"])]
     return df
+
+
+# ------------------------------------------------- same job in several cities
+
+# Gender markers: (m/f), (H/F), (x/f/m), M/W/D...
+_GENDER = re.compile(r"\(?\b[mfhxwd](?:\s*/\s*[mfhxwd]){1,3}\b\)?", re.IGNORECASE)
+# "Engineer - Paris" -> ("Engineer", "Paris"). A hyphen inside a word ("Full-stack") doesn't split.
+_LAST_PART = re.compile(r"^(.*\S)\s*(?:\s[-–]\s?|[-–]\s|[|,/])\s*([^|,/–]+?)$")
+_PLACE_WORDS = {"remote", "hybrid", "hq", "office", "based", "in"}
+# City names that are also ordinary words in job titles.
+_NOT_PLACES = {"enterprise", "mobile", "reading", "bath", "victoria", "apac"}
+
+
+def _is_place(segment: str) -> bool:
+    """'Paris', 'London, UK', 'Remote - France', '🇫🇷' -> True; 'Product', 'Dutch speaking' -> False."""
+    words = [w for w in norm(segment).split() if w not in _PLACE_WORDS]
+    if not words:
+        return True  # only "Remote", a flag emoji...
+    text = " ".join(words)
+    if text in _NOT_PLACES:
+        return False
+    big_city = any(c["population"] >= 100_000 for c in CITY_INDEX.get(text, []))
+    return big_city or text in COUNTRY_BY_NAME or text in REGION_BY_NAME or text in LOCATION_AREAS
+
+
+def normalise_title(title: str) -> str:
+    """'Security Engineer - Paris' and 'Security Engineer (London)' -> 'security engineer'.
+    Drops gender markers, place suffixes and parentheses, accents and punctuation."""
+    text = _GENDER.sub(" ", title or "")
+    text = re.sub(r"\(([^()]*)\)", lambda m: " " if _is_place(m.group(1)) else f" {m.group(1)} ", text)
+    # Peel place names off the end: "Engineer - Paris, France" -> "Engineer".
+    while (m := _LAST_PART.match(text.strip())) and _is_place(m.group(2)):
+        text = m.group(1)
+    return norm(text) or norm(title)
+
+
+def job_group(company_id: str, title: str) -> str:
+    """Postings with the same group are the same job in different places."""
+    return f"{company_id}|{normalise_title(title)}"
+
+
+def _group_place(locations) -> str:
+    """'Paris, France +2': the first posting's place, plus how many other places."""
+    labels = []
+    for loc in locations:
+        labels += [p.label() for p in parse_location(loc)] or ([loc] if has(loc) else [])
+    labels = list(dict.fromkeys(labels))
+    if not labels:
+        return "—"
+    return labels[0] + (f" +{len(labels) - 1}" if len(labels) > 1 else "")
+
+
+def merge_groups(df: pd.DataFrame) -> pd.DataFrame:
+    """One row per job: postings of the same job in several cities become their
+    best-scored posting, with `place` like 'Paris, France +2'. Postings with
+    different statuses stay apart. Adds `group_keys`, `group_urls` and
+    `group_locations` (every posting, best first) and `group_size`."""
+    if df.empty:
+        return df.assign(group_keys=[], group_urls=[], group_locations=[], group_size=[])
+    lists = ["group_keys", "group_urls", "group_locations"]
+    ordered = df.sort_values(["fit_score", "date"], ascending=[False, False], na_position="last")
+    if "group_keys" not in ordered:  # not merged yet: each row is its own posting
+        ordered = ordered.assign(group_keys=[(k,) for k in ordered["key"]],
+                                 group_urls=[(u,) for u in ordered["url"]],
+                                 group_locations=[(loc,) for loc in ordered["location"]])
+    by = ["group", "status"]
+    members = ordered.groupby(by, sort=False)[lists].agg(lambda col: sum(col, ()))
+    out = ordered.drop(columns=lists).drop_duplicates(by).join(members, on=by)
+    out["group_size"] = out["group_keys"].map(len)
+    multi = out["group_size"] > 1
+    out.loc[multi, "place"] = out.loc[multi, "group_locations"].map(_group_place)
+    return out.loc[df.index[df.index.isin(out.index)]]  # keep the incoming order
 
 
 # Extra styles for the job cards, tuned for the light cream theme
@@ -151,6 +225,10 @@ CSS = """
 .chip.warn {background:#F8E9CC; color:#8A5A10;}
 .parts {flex-basis:100%; font-size:.72rem; opacity:.5; margin-top:.1rem;}
 .dwarn {margin-top:.5rem; font-size:.78rem; color:#9A6212;}
+.dlocs {margin-top:.6rem; font-size:.8rem;}
+.dlocs ul {margin:.2rem 0 0; padding-left:1.1rem; columns:2; column-gap:1.5rem;}
+.dlocs li {margin:0 0 .15rem;}
+.dlocs a {color:#8F4120;}
 .jdesc {font-size:.86rem; line-height:1.6; opacity:.88; margin-top:.6rem; padding-top:.9rem;
         border-top:1px solid #EAE1D0; overflow-wrap:anywhere; max-width:46rem;}
 .jdesc p {margin:0 0 .75rem;}
@@ -196,7 +274,10 @@ def search_jobs(df: pd.DataFrame, query: str) -> pd.DataFrame:
     words = [w for w in re.split(r"[\s,]+", (query or "").strip()) if w]
     if not words or df.empty:
         return df
-    text = (df["title"].fillna("") + " " + df["company"].fillna("") + " " + df["place"].fillna("")
+    places = df["place"].fillna("")
+    if "group_locations" in df:  # a merged job is found by any of its cities
+        places = places + " " + df["group_locations"].map(lambda locs: " ".join(str(x) for x in locs if has(x)))
+    text = (df["title"].fillna("") + " " + df["company"].fillna("") + " " + places
             + " " + df["description"].fillna(""))
     keep = pd.Series(True, index=df.index)
     for w in words:
@@ -216,24 +297,27 @@ def below_shelf(df: pd.DataFrame) -> pd.Series:
 
 def triage_queue(df: pd.DataFrame, include_low: bool = False) -> pd.DataFrame:
     """Jobs waiting in Triage: open, not removed by the rules, not yet saved/applied/dismissed.
+    A job posted in several cities counts once (see merge_groups).
     Without `include_low`, jobs on the low-score shelf are left out.
     Best score first; jobs the AI hasn't scored yet come last."""
-    queue = df[(df["closed"] == 0) & df["filtered_reason"].isna() & df["hidden_reason"].isna()
-               & (df["status"] == "new") & df["seen_at"].isna()]
+    queue = merge_groups(df[(df["closed"] == 0) & df["filtered_reason"].isna() & df["hidden_reason"].isna()
+                            & (df["status"] == "new") & df["seen_at"].isna()])
     if not include_low:
         queue = queue[~below_shelf(queue)]
     return queue.sort_values(["fit_score", "date"], ascending=[False, False], na_position="last")
 
 
 def header_counts(df: pd.DataFrame) -> list[tuple[int, str]]:
-    """The header pills. Only jobs that are open and passed every rule count."""
-    visible = df[(df["closed"] == 0) & df["filtered_reason"].isna() & df["hidden_reason"].isna()]
+    """The header pills. Only jobs that are open and passed every rule count.
+    A job posted in several cities counts once."""
+    visible = merge_groups(df[(df["closed"] == 0) & df["filtered_reason"].isna() & df["hidden_reason"].isna()])
+    everything = merge_groups(df)
     return [
         (len(triage_queue(df)), "to triage"),
         (int(((visible["fit_score"] >= 70) & (visible["status"] != "dismissed")).sum()), "strong (70+)"),
         (int((visible["status"] == "saved").sum()), "saved"),
-        (int(df["status"].isin(["applied", "interview", "offer"]).sum()), "applied"),
-        (int(df["status"].isin(["interview", "offer"]).sum()), "interviews"),
+        (int(everything["status"].isin(["applied", "interview", "offer"]).sum()), "applied"),
+        (int(everything["status"].isin(["interview", "offer"]).sum()), "interviews"),
     ]
 
 
