@@ -1,0 +1,88 @@
+{
+ "total": 2000,
+ "jobPostings": [
+  {
+   "title": "Software Engineering Manager, Agentic Transformation for Graphics Systems",
+   "externalPath": "/job/India-Bengaluru/Software-Engineering-Manager--Agentic-Transformation-for-Graphics-Systems_JR2024865",
+   "locationsText": "2 Locations",
+   "postedOn": "Posted Today",
+   "bulletFields": [
+    "JR2024865"
+   ]
+  }
+ ],
+ "facets": [
+  {
+   "facetParameter": "workerSubType",
+   "descriptor": "Job Type",
+   "values": [
+    {
+     "descriptor": "Regular Employee",
+     "id": "0c40f6bd1d8f10adf6dae161b1844a15",
+     "count": 2179
+    },
+    {
+     "descriptor": "Intern (Fixed Term)",
+     "id": "0c40f6bd1d8f10adf6dae42e46d44a17",
+     "count": 231
+    },
+    {
+     "descriptor": "Management",
+     "id": "0c40f6bd1d8f10adf6dae2cd57444a16",
+     "count": 208
+    },
+    {
+     "descriptor": "New College Graduate",
+     "id": "ab40a98049581037a3ada55b087049b7",
+     "count": 65
+    },
+    {
+     "descriptor": "Regular Employee (Fixed Term)",
+     "id": "cc40d60d614c01809d56fe967144ce2c",
+     "count": 4
+    },
+    {
+     "descriptor": "Academic (Fixed Term)",
+     "id": "ec9560ee6dc71001d6f3cf17ea640000",
+     "count": 1
+    }
+   ]
+  },
+  {
+   "facetParameter": "locationMainGroup",
+   "values": [
+    {
+     "facetParameter": "locationHierarchy1",
+     "descriptor": "Locations",
+     "values": [
+      {
+       "descriptor": "France",
+       "id": "2fcb99c455831013ea52aa2df70e324e",
+       "count": 17
+      },
+      {
+       "descriptor": "Germany",
+       "id": "2fcb99c455831013ea52adc65f5d3254",
+       "count": 36
+      },
+      {
+       "descriptor": "India",
+       "id": "2fcb99c455831013ea52b82135ba3266",
+       "count": 232
+      },
+      {
+       "descriptor": "Israel",
+       "id": "2fcb99c455831013ea52bbe14cf9326c",
+       "count": 390
+      },
+      {
+       "descriptor": "United States",
+       "id": "2fcb99c455831013ea52fb338f2932d8",
+       "count": 1420
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

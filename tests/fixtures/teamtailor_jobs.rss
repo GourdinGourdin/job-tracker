@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:tt="https://teamtailor.com/locations">
+  <channel>
+    <title>Spendesk</title>
+    <description>Job openings</description>
+    <link>https://career.spendesk.com/jobs</link>
+    <item>
+      <title>Account Executive Iberia</title>
+      <description>&lt;p&gt;Sell Spendesk to finance teams in &lt;strong&gt;Spain and Portugal&lt;/strong&gt;.&lt;/p&gt;</description>
+      <pubDate>Wed, 04 Feb 2026 09:32:04 +0100</pubDate>
+      <link>https://career.spendesk.com/jobs/7168043-account-executive-iberia</link>
+      <remoteStatus>hybrid</remoteStatus>
+      <guid>a3b56aba-ba16-4b9b-9b6f-d50647ba7118</guid>
+      <tt:locations>
+        <tt:location>
+          <tt:name>Barcelona</tt:name>
+          <tt:address>Cloudworks El Born</tt:address>
+          <tt:zip>08003</tt:zip>
+          <tt:city>Barcelona</tt:city>
+          <tt:country>Spain</tt:country>
+        </tt:location>
+      </tt:locations>
+      <tt:department>Commercial</tt:department>
+      <tt:role>Sales Southern Europe</tt:role>
+    </item>
+    <item>
+      <title>Account Executive DACH</title>
+      <description>&lt;p&gt;&lt;span&gt;Based in &lt;strong&gt;Barcelona&lt;/strong&gt;, you'll drive the&lt;strong&gt; full sales cycle &lt;/strong&gt;to conquer the Dach market and contribute to Spendesk's European expansion as part of a &lt;strong&gt;team&lt;/strong&gt; we're building </description>
+      <pubDate>Fri, 14 Nov 2025 11:59:41 +0100</pubDate>
+      <link>https://career.spendesk.com/jobs/6763549-account-executive-dach</link>
+      <remoteStatus>none</remoteStatus>
+      <guid>e82c5514-cf0f-490f-b58c-ab4752078747</guid>
+      <tt:locations>
+        <tt:location>
+          <tt:name>Barcelona</tt:name>
+          <tt:address>Cloudworks El Born</tt:address>
+          <tt:zip>08003</tt:zip>
+          <tt:city>Barcelona</tt:city>
+          <tt:country>Spain</tt:country>
+        </tt:location>
+      </tt:locations>
+      <tt:department/>
+      <tt:role/>
+    </item>
+  </channel>
+</rss>

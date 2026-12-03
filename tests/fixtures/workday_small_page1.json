@@ -1,0 +1,386 @@
+{
+ "total": 21,
+ "facets": [
+  {
+   "facetParameter": "jobFamilyGroup",
+   "descriptor": "Department",
+   "values": [
+    {
+     "descriptor": "Secondaries & Primaries",
+     "id": "552f31e8f3561012f6179d4554cb0000",
+     "count": 12
+    },
+    {
+     "descriptor": "Infrastructure",
+     "id": "552f31e8f3561012f6179576acae0000",
+     "count": 7
+    },
+    {
+     "descriptor": "Fund Finance",
+     "id": "552f31e8f3561012f61778a511aa0000",
+     "count": 5
+    },
+    {
+     "descriptor": "Investor Relations",
+     "id": "552f31e8f3561012f6183a0336fa0000",
+     "count": 5
+    },
+    {
+     "descriptor": "Finance",
+     "id": "552f31e8f3561012f6182d66222d0000",
+     "count": 4
+    },
+    {
+     "descriptor": "Compliance",
+     "id": "552f31e8f3561012f61790a9a7f70000",
+     "count": 3
+    },
+    {
+     "descriptor": "Legal",
+     "id": "552f31e8f3561012f617fdf7748e0000",
+     "count": 3
+    },
+    {
+     "descriptor": "Buyout",
+     "id": "552f31e8f3561012f61796aa51cf0000",
+     "count": 3
+    },
+    {
+     "descriptor": "Expansion",
+     "id": "552f31e8f3561012f6184ca216c00000",
+     "count": 2
+    },
+    {
+     "descriptor": "Real Estate",
+     "id": "552f31e8f3561012f61820ca87df0000",
+     "count": 2
+    },
+    {
+     "descriptor": "Information Technology",
+     "id": "552f31e8f3561012f61801922b040000",
+     "count": 2
+    },
+    {
+     "descriptor": "Customized Solutions",
+     "id": "552f31e8f3561012f617d484506d0000",
+     "count": 1
+    },
+    {
+     "descriptor": "Human Resources",
+     "id": "552f31e8f3561012f617c6b4e9000000",
+     "count": 1
+    },
+    {
+     "descriptor": "Public Affairs",
+     "id": "552f31e8f3561012f617bee70c1a0000",
+     "count": 1
+    },
+    {
+     "descriptor": "Sustainability",
+     "id": "552f31e8f3561012f61797ddd1670000",
+     "count": 1
+    },
+    {
+     "descriptor": "Support",
+     "id": "552f31e8f3561012f6185472ddfb0000",
+     "count": 1
+    },
+    {
+     "descriptor": "Private Credit",
+     "id": "552f31e8f3561012f618443999240000",
+     "count": 1
+    },
+    {
+     "descriptor": "Co-Investment",
+     "id": "552f31e8f3561012f61831998b1a0000",
+     "count": 1
+    }
+   ]
+  },
+  {
+   "facetParameter": "workerSubType",
+   "descriptor": "Job Type",
+   "values": [
+    {
+     "descriptor": "Intern (Fixed Term) (Trainee)",
+     "id": "552f31e8f3561012f6082bf9d5b60000",
+     "count": 46
+    },
+    {
+     "descriptor": "Permanent",
+     "id": "552f31e8f3561012f60825f7a7c00000",
+     "count": 5
+    },
+    {
+     "descriptor": "Apprentice (Fixed Term)",
+     "id": "552f31e8f3561012f608285eede50000",
+     "count": 2
+    },
+    {
+     "descriptor": "Fixed Term (Fixed Term)",
+     "id": "552f31e8f3561012f608272b3c920000",
+     "count": 2
+    }
+   ]
+  },
+  {
+   "facetParameter": "locationMainGroup",
+   "values": [
+    {
+     "facetParameter": "locationCountry",
+     "descriptor": "Location Country",
+     "values": [
+      {
+       "descriptor": "Canada",
+       "id": "a30a87ed25634629aa6c3958aa2b91ea",
+       "count": 4
+      },
+      {
+       "descriptor": "Chile",
+       "id": "53fe09ef12b9408682a1d2439823f2e0",
+       "count": 1
+      },
+      {
+       "descriptor": "France",
+       "id": "54c5b6971ffb4bf0b116fe7651ec789a",
+       "count": 20
+      },
+      {
+       "descriptor": "Germany",
+       "id": "dcc5b7608d8644b3a93716604e78e995",
+       "count": 6
+      },
+      {
+       "descriptor": "Italy",
+       "id": "8cd04a563fd94da7b06857a79faaf815",
+       "count": 4
+      },
+      {
+       "descriptor": "Japan",
+       "id": "8b705da2becf43cfaccc091da0988ab2",
+       "count": 2
+      },
+      {
+       "descriptor": "Luxembourg",
+       "id": "328b82f597514643a7683a78fc67c3f1",
+       "count": 2
+      },
+      {
+       "descriptor": "Singapore",
+       "id": "80938777cac5440fab50d729f9634969",
+       "count": 2
+      },
+      {
+       "descriptor": "Switzerland",
+       "id": "187134fccb084a0ea9b4b95f23890dbe",
+       "count": 1
+      },
+      {
+       "descriptor": "United Kingdom",
+       "id": "29247e57dbaf46fb855b224e03170bc7",
+       "count": 4
+      },
+      {
+       "descriptor": "United States of America",
+       "id": "bc33aa3152ec42d4995f4791a106ed09",
+       "count": 9
+      }
+     ]
+    },
+    {
+     "facetParameter": "locations",
+     "descriptor": "Locations",
+     "values": [
+      {
+       "descriptor": "Frankfurt",
+       "id": "552f31e8f35610132f649c29af580000",
+       "count": 6
+      },
+      {
+       "descriptor": "London",
+       "id": "552f31e8f35610132f648b5b3b950000",
+       "count": 4
+      },
+      {
+       "descriptor": "Luxembourg",
+       "id": "552f31e8f35610132f64bd2ad2470000",
+       "count": 2
+      },
+      {
+       "descriptor": "Milan",
+       "id": "552f31e8f35610132f64b1c34acc0000",
+       "count": 4
+      },
+      {
+       "descriptor": "Montreal",
+       "id": "552f31e8f35610132f64d52cd4770000",
+       "count": 4
+      },
+      {
+       "descriptor": "New York",
+       "id": "552f31e8f35610132f64962934690000",
+       "count": 7
+      },
+      {
+       "descriptor": "Paris",
+       "id": "552f31e8f35610132f647cf3de290000",
+       "count": 19
+      },
+      {
+       "descriptor": "Paris La Défense",
+       "id": "0e4342a6836c100204f74a6bb3450000",
+       "count": 1
+      },
+      {
+       "descriptor": "San Francisco",
+       "id": "552f31e8f35610132f6490c1eaa20000",
+       "count": 2
+      },
+      {
+       "descriptor": "Santiago Chile",
+       "id": "552f31e8f35610132f64c9c58c7f0000",
+       "count": 1
+      },
+      {
+       "descriptor": "Singapore",
+       "id": "552f31e8f35610132f64a19012150000",
+       "count": 2
+      },
+      {
+       "descriptor": "Tokyo",
+       "id": "552f31e8f35610132f64c45ee8b80000",
+       "count": 2
+      },
+      {
+       "descriptor": "Zurich",
+       "id": "552f31e8f35610132f648427dd360000",
+       "count": 1
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "jobPostings": [
+  {
+   "title": "Legal-Structuration Stage - Juillet 2027 I Paris (H/F)",
+   "externalPath": "/job/Paris/Legal-Structuration-Stage---Juillet-2027-I-Paris--H-F-_JR1002170",
+   "locationsText": "Paris",
+   "postedOn": "Posted Yesterday"
+  },
+  {
+   "title": "Fund Finance Infrastructure Stage - Mars 2027 I Paris (H/F)",
+   "externalPath": "/job/Paris/Fund-Finance-Infrastructure-Stage---Mars-2027-I-Paris--H-F-_JR1002108",
+   "locationsText": "Paris",
+   "postedOn": "Posted 2 Days Ago"
+  },
+  {
+   "title": "Capital Markets Stage - Mars 2027 | Paris (H/F)",
+   "externalPath": "/job/Paris/Capital-Markets-Stage---Mars-2027---Paris--H-F-_JR1002111",
+   "locationsText": "Paris",
+   "postedOn": "Posted 2 Days Ago"
+  },
+  {
+   "title": "Private Equity Semiconductor Stage - Mars 2027 I Paris (H/F)",
+   "externalPath": "/job/Paris/Private-Equity-Semiconductor-Stage---Mars-2027-I-Paris--H-F-_JR1002229",
+   "locationsText": "Paris",
+   "postedOn": "Posted 2 Days Ago"
+  },
+  {
+   "title": "Employees Investments - Fund Administrative Assistant H/F CDD 6 mois | Paris",
+   "externalPath": "/job/Paris/Employees-Investments---Fund-Administrative-Assistant-H-F---Paris_JR1002322",
+   "locationsText": "Paris",
+   "postedOn": "Posted 2 Days Ago"
+  },
+  {
+   "title": "Infrastructure Intern-January 2027|Milan (M/F)",
+   "externalPath": "/job/Milan/Infrastructure-Intern-January-2027-Milan--M-F-_JR1002358",
+   "locationsText": "Milan",
+   "postedOn": "Posted 7 Days Ago"
+  },
+  {
+   "title": "Investor Relations Intern - January 2027  I Tokyo (M/F)",
+   "externalPath": "/job/Tokyo/Investor-Relations-Intern---October-2025--I-Tokyo--M-F-_JR1001528",
+   "locationsText": "Tokyo",
+   "postedOn": "Posted 7 Days Ago"
+  },
+  {
+   "title": "Secondaries & Primaries Data Science Intern - March 2027 | London",
+   "externalPath": "/job/London/Secondaries---Primaries-Data-Science-Intern---March-2027---London_JR1002355",
+   "locationsText": "London",
+   "postedOn": "Posted 8 Days Ago"
+  },
+  {
+   "title": "Secondaries & Primaries Intern – September 2027 I NYC",
+   "externalPath": "/job/New-York/Secondaries---Primaries-Intern---September-2027-I-NYC_JR1002354",
+   "locationsText": "New York",
+   "postedOn": "Posted 9 Days Ago"
+  },
+  {
+   "title": "Buyout Intern - March 2027I Milan (M/F)",
+   "externalPath": "/job/Milan/Buyout-Intern---March-2027I-Milan--M-F-_JR1002349",
+   "locationsText": "Milan",
+   "postedOn": "Posted 9 Days Ago"
+  },
+  {
+   "title": "HR Learning Stage - Janvier 2027 I Paris (M/F)",
+   "externalPath": "/job/Paris/Learning-Intern_JR1002186",
+   "locationsText": "Paris",
+   "postedOn": "Posted 10 Days Ago"
+  },
+  {
+   "title": "Corporate Finance Intern - January 2027 | London",
+   "externalPath": "/job/London/Corporate-Finance-Intern---January-2027---London_JR1002346",
+   "locationsText": "London",
+   "postedOn": "Posted 13 Days Ago"
+  },
+  {
+   "title": "Compliance Manager | Tokyo, Japan (M/F)",
+   "externalPath": "/job/Tokyo/Compliance-Manager---Tokyo--Japan--M-F-_JR1002289-1",
+   "locationsText": "Tokyo",
+   "postedOn": "Posted 14 Days Ago"
+  },
+  {
+   "title": "Group Finance Analyst - Budget & Reporting - CDD 9 mois (H/F)",
+   "externalPath": "/job/Paris/Group-Finance-Analyst---Budget---Reporting---CDD--H-F-_JR1002276",
+   "locationsText": "Paris",
+   "postedOn": "Posted 15 Days Ago"
+  },
+  {
+   "title": "Legal Structuring Intern - January 2027 | MTL",
+   "externalPath": "/job/Montreal/Legal-Structuring-Intern---January-2027---MTL_JR1002342",
+   "locationsText": "Montreal",
+   "postedOn": "Posted 17 Days Ago"
+  },
+  {
+   "title": "Private Equity-Co-investment Stage - Juillet 2027 | Paris (M/F)",
+   "externalPath": "/job/Paris/Private-Equity-Co-investment-Stage---Juillet-2027---Paris--M-F-_JR1002339",
+   "locationsText": "Paris",
+   "postedOn": "Posted 17 Days Ago"
+  },
+  {
+   "title": "Private Equity Infrastructure Stage - Juillet ou Septembre 2027 | Paris (H/F)",
+   "externalPath": "/job/Paris/Private-Equity-Infrastructure-Stage---Juillet-ou-Septembre-2027---Paris--H-F-_JR1002323",
+   "locationsText": "Paris",
+   "postedOn": "Posted 24 Days Ago"
+  },
+  {
+   "title": "Buyout Intern - December 2026I Milan (M/F)",
+   "externalPath": "/job/Milan/Buyout-Intern---December-2026I-Milan--M-F-_JR1002317",
+   "locationsText": "Milan",
+   "postedOn": "Posted 27 Days Ago"
+  },
+  {
+   "title": "Investor Solutions Intern - Internship June 2027- Frankfurt (M/F)",
+   "externalPath": "/job/Frankfurt/Investor-Solutions-Intern---Internship-June-2027--Frankfurt--M-F-_JR1002313",
+   "locationsText": "Frankfurt",
+   "postedOn": "Posted 28 Days Ago"
+  },
+  {
+   "title": "Compliance Analyst Intern - July 2027 | Luxembourg (M/F)",
+   "externalPath": "/job/Luxembourg/Compliance-Analyst-Intern---July-2027---Luxembourg--M-F-_JR1002297",
+   "locationsText": "Luxembourg",
+   "postedOn": "Posted 29 Days Ago"
+  }
+ ]
+}

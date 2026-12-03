@@ -1,0 +1,76 @@
+{
+ "totalCount": 4,
+ "count": 4,
+ "jobs": [
+  {
+   "data": {
+    "slug": "150001",
+    "language": "en-us",
+    "languages": [
+     "zh-cn"
+    ],
+    "req_id": "150001",
+    "title": "Graduate Programme - Digital Energy",
+    "description": "Join our graduate programme in Rueil.",
+    "location_name": "China",
+    "country": "France",
+    "country_code": "CN",
+    "location_type": "LAT_LNG",
+    "latitude": 35.86166,
+    "longitude": 104.195397,
+    "categories": [
+     {
+      "name": "Supply Chain Planning"
+     }
+    ],
+    "tags": [
+     "Supply Chain Planning"
+    ],
+    "tags1": [
+     "全职"
+    ],
+    "tags2": [
+     "Experienced"
+    ],
+    "tags3": [
+     "全职"
+    ],
+    "tags4": [
+     "5"
+    ],
+    "tags5": [
+     "KFFP2"
+    ],
+    "tags8": [
+     "No"
+    ],
+    "tags9": [
+     "China"
+    ],
+    "promotion_value": 0,
+    "employment_type": "FULL_TIME",
+    "hiring_organization": "Schneider Electric",
+    "posted_date": "December 1, 2026",
+    "apply_url": "https://zhcareers-se.icims.com/jobs/154362/login",
+    "internal": false,
+    "external": false,
+    "searchable": true,
+    "applyable": true,
+    "li_easy_applyable": true,
+    "ats_code": "icims",
+    "isFrontLineAIJob": false,
+    "isApplyFlowJob": false,
+    "update_date": "2026-12-03T12:06:12+0000",
+    "create_date": "2026-12-03T11:10:04+0000",
+    "category": [
+     " Supply Chain Planning"
+    ],
+    "full_location": "Rueil-Malmaison, France",
+    "short_location": "Rueil-Malmaison, France",
+    "tags7": [
+     "Hybrid"
+    ]
+   }
+  }
+ ]
+}

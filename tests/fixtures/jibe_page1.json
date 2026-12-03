@@ -1,0 +1,182 @@
+{
+ "totalCount": 4,
+ "count": 4,
+ "jobs": [
+  {
+   "data": {
+    "slug": "40001",
+    "language": "fr-fr",
+    "languages": [
+     "fr-fr"
+    ],
+    "req_id": "40001",
+    "title": "Data Scientist Intern (F/H)",
+    "description": "· Administration du personnel : - Assurer la gestion administrative du personnel à travers le suivi des dossiers collaborateurs, l'établissement des contrats et avenants, ainsi que la gestion des entrées, mutations et sorties. - Veiller à la conformité des processus d'embauche et au respect des obligations administratives et réglementaires. - Assurer le suivi des périodes d'essai, la délivrance de",
+    "location_name": "Site Fes",
+    "city": "FES",
+    "country": "France",
+    "country_code": "MA",
+    "postal_code": "30000",
+    "location_type": "LAT_LNG",
+    "latitude": 34.0384273,
+    "longitude": -5.0162562,
+    "categories": [
+     {
+      "name": "RESSOURCES HUMAINES"
+     }
+    ],
+    "tags1": [
+     "Temps plein"
+    ],
+    "tags2": [
+     "Contrat permanent"
+    ],
+    "tags3": [
+     "AXA Services Maroc"
+    ],
+    "tags8": [
+     "30/12/2026"
+    ],
+    "tags9": [
+     "03/12/2026"
+    ],
+    "promotion_value": 0,
+    "employment_type": "FULL_TIME",
+    "hiring_organization": "AXA",
+    "posted_date": "2026-12-01T09:00:00+0000",
+    "posting_expiry_date": "2026-12-30T23:00:00+0000",
+    "apply_url": "https://careers-fr-axa.icims.com/jobs/31695/login",
+    "internal": false,
+    "external": false,
+    "searchable": true,
+    "applyable": true,
+    "li_easy_applyable": true,
+    "ats_code": "icims",
+    "isFrontLineAIJob": false,
+    "isApplyFlowJob": false,
+    "update_date": "2026-12-03T09:23:41+0000",
+    "create_date": "2026-12-03T09:23:41+0000",
+    "category": [
+     " RESSOURCES HUMAINES"
+    ],
+    "full_location": "Nanterre, France",
+    "short_location": "Nanterre, France",
+    "multipleLocations": false
+   }
+  },
+  {
+   "data": {
+    "slug": "37617",
+    "language": "en-us",
+    "languages": [
+     "en-us",
+     "fr-fr"
+    ],
+    "req_id": "37617",
+    "title": "Entrepreneur en gestion de patrimoine - 71",
+    "description": "VOTRE RÔLE ET VOS MISSIONS Vous êtes reconnu(e) pour votre fibre commerciale et votre esprit de conquête ? Vous souhaitez développer votre propre activité ? Venez le faire avec nous ! Devenir Agent général AXA Prévoyance & Patrimoine, c'est contribuer chaque jour à une mission inspirante \"Agir pour le progrès humain en protégeant ce qui compte\" en se spécialisant dans la protection des personnes e",
+    "city": "71-SAONE-ET-LOIRE",
+    "country": "France",
+    "country_code": "FR",
+    "postal_code": "99999",
+    "location_type": "LAT_LNG",
+    "latitude": 46.951128,
+    "longitude": 4.2980369,
+    "categories": [
+     {
+      "name": "VENTES ET DISTRIBUTION"
+     }
+    ],
+    "tags1": [
+     "Full-time"
+    ],
+    "tags2": [
+     "Freelance"
+    ],
+    "tags3": [
+     "AXA France"
+    ],
+    "promotion_value": 0,
+    "posted_date": "2026-12-03T10:00:00+0000",
+    "apply_url": "https://candidature-recrutement.axa.fr/parcours/JobDetail?pipelineId=37617",
+    "internal": false,
+    "external": false,
+    "searchable": true,
+    "applyable": true,
+    "li_easy_applyable": false,
+    "ats_code": "axa-prod-taleo-external",
+    "isFrontLineAIJob": false,
+    "isApplyFlowJob": false,
+    "update_date": "2026-12-03T10:20:50+0000",
+    "create_date": "2026-11-06T11:20:38+0000",
+    "category": [
+     " VENTES ET DISTRIBUTION"
+    ],
+    "full_location": "71-SAONE-ET-LOIRE, France",
+    "short_location": "71-SAONE-ET-LOIRE, France",
+    "multipleLocations": false
+   }
+  },
+  {
+   "data": {
+    "slug": "31617",
+    "language": "en-us",
+    "languages": [
+     "en-us"
+    ],
+    "req_id": "31617",
+    "title": "Creative Designer",
+    "description": "Creative Designer, APAC & Europe Madrid, Spain | Hybrid Please submit your CV in English. As Creative Designer, APAC & Europe, you will combine conceptual thinking and design craft to create clear, engaging assets across digital, social and print, contributing to motion content according to your strengths and project needs. You will use design and presentation tools alongside approved AI-enabled t",
+    "location_name": "ES MADRID CALLE EMILIO VARGAS",
+    "city": "MADRID",
+    "country": "Spain",
+    "country_code": "ES",
+    "postal_code": "28043",
+    "location_type": "LAT_LNG",
+    "latitude": 40.4476023,
+    "longitude": -3.6541135,
+    "categories": [
+     {
+      "name": "MARKETING"
+     }
+    ],
+    "tags1": [
+     "Full-time"
+    ],
+    "tags2": [
+     "Permanent contract"
+    ],
+    "tags3": [
+     "AXA XL"
+    ],
+    "tags5": [
+     "Band C"
+    ],
+    "tags9": [
+     "02/12/2026"
+    ],
+    "promotion_value": 0,
+    "employment_type": "FULL_TIME",
+    "hiring_organization": "AXA",
+    "posted_date": "2026-12-02T16:45:00+0000",
+    "apply_url": "https://careers-en-axa.icims.com/jobs/31617/login",
+    "internal": false,
+    "external": false,
+    "searchable": true,
+    "applyable": true,
+    "li_easy_applyable": true,
+    "ats_code": "icims",
+    "isFrontLineAIJob": false,
+    "isApplyFlowJob": false,
+    "update_date": "2026-12-02T16:47:45+0000",
+    "create_date": "2026-12-02T16:47:39+0000",
+    "category": [
+     " MARKETING"
+    ],
+    "full_location": "MADRID, Spain",
+    "short_location": "MADRID, Spain",
+    "multipleLocations": false
+   }
+  }
+ ]
+}

@@ -13,7 +13,7 @@ class Company(BaseModel):
     id: str                      # short unique name, e.g. "mistral-ai"
     name: str
     category: str                # startup | scaleup | bigtech | corporate | fund
-    ats: str                     # which job system: greenhouse | lever | lever_eu | ashby | workable | manual
+    ats: str                     # which job system: a key of fetchers.FETCHERS (greenhouse, workday...) or manual
     ats_id: str | None = None    # the company's name inside that job system
     careers_url: str
     starred: bool = False

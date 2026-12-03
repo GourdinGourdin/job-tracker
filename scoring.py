@@ -27,7 +27,7 @@ from pydantic import BaseModel, Field
 from pypdf import PdfReader
 
 import db
-from fetchers.workable import fetch_description as workable_description
+from fetchers import DESCRIPTIONS
 
 ROOT = Path(__file__).parent
 load_dotenv(ROOT / ".env")
@@ -300,9 +300,9 @@ def jobs_in_priority_order() -> list[dict]:
 
 
 def ensure_description(job: dict) -> None:
-    """Workable lists have no description: download it once and keep it."""
-    if not job["description"] and job["ats"] == "workable":
-        job["description"] = workable_description(job["ats_id"], job["ats_job_id"])
+    """Some lists (Workable, Workday, Microsoft) have no description: download it once and keep it."""
+    if not job["description"] and job["ats"] in DESCRIPTIONS:
+        job["description"] = DESCRIPTIONS[job["ats"]](job)
         db.save_description(job["key"], job["description"])
 
 
