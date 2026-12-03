@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Job Tracker daily update: every day at 07:30, fetch every company's jobs,
+     re-apply the rules, then score new jobs (up to 60 minutes).
+     If the Mac is asleep at 07:30, it runs as soon as the Mac wakes up.
+     It opens Ollama first (needed for scoring) and keeps the Mac awake while it runs.
+     Run it now by hand:   launchctl kickstart gui/$(id -u)/com.jobtracker.daily
+     Turn off for good:    launchctl bootout gui/$(id -u)/com.jobtracker.daily  (then delete this file) -->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.jobtracker.daily</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/zsh</string>
+        <string>-c</string>
+        <string>echo "=== $(date)"; open -ga Ollama; sleep 15; exec /usr/bin/caffeinate -i /Users/victor/.local/bin/uv run python -u run_daily.py</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>/Users/victor/Documents/Random Projects/job-tracker</string>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PATH</key>
+        <string>/Users/victor/.local/bin:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin</string>
+    </dict>
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Hour</key>
+        <integer>7</integer>
+        <key>Minute</key>
+        <integer>30</integer>
+    </dict>
+    <key>StandardOutPath</key>
+    <string>/Users/victor/Documents/Random Projects/job-tracker/logs/daily.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/victor/Documents/Random Projects/job-tracker/logs/daily.log</string>
+</dict>
+</plist>

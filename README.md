@@ -8,7 +8,10 @@ Full design: [../.plans/job-tracker-spec.md](../.plans/job-tracker-spec.md)
 Open a terminal in this folder (`job-tracker`), then:
 
 1. Jobs are fetched and scored automatically **every morning at 07:30** (LaunchAgent
-   `com.jobtracker.daily`, log in `logs/daily.log`). If the Mac is asleep then, it runs when it wakes.
+   `com.jobtracker.daily`, log in `logs/daily.log`). If the Mac slept through it, a second
+   LaunchAgent (`com.jobtracker.catchup`) checks every hour and runs the update if the last
+   good one is over 20 hours old. Both agent files are in `launchd/`.
+   When new jobs that passed every rule score 75 or more, a Mac notification names the top companies.
    Each run first saves a compressed copy of the database in `backups/` (the 14 newest are kept).
    To restore one: stop the dashboard, then `gunzip -c backups/tracker-YYYY-MM-DD.db.gz > tracker.db`.
    Run it now by hand with `launchctl kickstart gui/$(id -u)/com.jobtracker.daily`, or fetch directly (about 1 minute):

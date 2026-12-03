@@ -1,7 +1,10 @@
 """The daily job: fetch every company's postings and store them.
 
 Run it by hand with:   uv run python run_daily.py
-(A LaunchAgent runs it every morning at 07:30.)
+(A LaunchAgent runs it every morning at 07:30. A second one runs
+`run_daily.py --catch-up` every hour: it updates only if the last good
+update is over 20 hours old, e.g. when the Mac slept through 07:30.
+See launchd/.)
 
 Steps:
   0. back up the database (backups/, newest 14 kept)
@@ -10,10 +13,14 @@ Steps:
   3. apply the cheap pre-filter to each job
   4. save: new jobs are added, missing jobs are eventually marked closed
   5. AI scoring of new jobs (scoring.py)
+  6. a Mac notification if strong new jobs arrived (score 75 or more)
 """
 
+import argparse
+import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import yaml
@@ -32,6 +39,16 @@ SCORING_MINUTES_PER_RUN = 60
 # If the Mac is half-asleep at 07:30, the network drops and many sites fail.
 # Failed companies are tried again after these waits (in seconds).
 RETRY_WAITS = [30, 120, 300, 600]
+# A notification is shown for new jobs that pass every rule and score at least this.
+NOTIFY_MIN_SCORE = 75
+# "New" = first seen in the last 2 days (a job found yesterday but scored today
+# still counts; old jobs scored again after "Rescore everything" do not).
+NEW_JOB_DAYS = 2
+# --catch-up runs the update only if the last good one is older than this.
+CATCH_UP_AFTER_HOURS = 20
+# ...and not if another update started less than this ago and is still going.
+RUN_MAX_HOURS = 3
+DASHBOARD_URL = "http://localhost:8501"
 
 
 def load_seed_companies() -> list[Company]:
@@ -43,6 +60,38 @@ def fetch_one(company) -> list[Job]:
     return FETCHERS[company["ats"]](company["ats_id"])
 
 
+def mac_notification(title: str, message: str) -> None:
+    """Show a macOS notification. Nothing leaves the Mac.
+    The text goes in as arguments, so quotes in company names can't break the script.
+    (AppleScript notifications can't open a link when clicked: clicking just
+    dismisses it, so the message says where the dashboard is.)"""
+    subprocess.run(
+        ["osascript", "-e", "on run argv", "-e",
+         "display notification (item 2 of argv) with title (item 1 of argv)", "-e", "end run",
+         title, message],
+        check=False, timeout=30,
+    )
+
+
+# Tests replace this, so they never show a real notification.
+notify = mac_notification
+
+
+def notify_strong_new_jobs(run_started_at: str, log=print) -> None:
+    first_seen_since = (datetime.fromisoformat(run_started_at) - timedelta(days=NEW_JOB_DAYS)).isoformat(timespec="seconds")
+    jobs = db.strong_new_jobs(run_started_at, first_seen_since, NOTIFY_MIN_SCORE)
+    if not jobs:
+        return
+    companies = list(dict.fromkeys(job["company"] for job in jobs))  # best first, no repeats
+    top = ", ".join(companies[:3]) + (" and others" if len(companies) > 3 else "")
+    count = f"{len(jobs)} strong new job{'s' if len(jobs) > 1 else ''}"
+    try:  # a notification problem must not fail the update
+        notify("Job Tracker", f"{count} ({NOTIFY_MIN_SCORE}+): {top}. Open {DASHBOARD_URL}")
+        log(f"Notification: {count} ({top}).")
+    except Exception as error:
+        log(f"Notification FAILED: {error}")
+
+
 def run(log=print) -> dict:
     db.init_db()
     try:  # a failed backup must not stop the update
@@ -50,6 +99,7 @@ def run(log=print) -> dict:
     except Exception as error:
         log(f"Backup FAILED: {error}")
     db.sync_companies(load_seed_companies())
+    run_started_at = db.now()
     run_id = db.start_run()
 
     stats = {"companies_ok": 0, "companies_failed": 0, "jobs_seen": 0, "jobs_new": 0, "jobs_closed": 0}
@@ -115,10 +165,47 @@ def run(log=print) -> dict:
     except Exception as error:  # no profile or key yet: fetching still counts
         note(f"Scoring skipped: {error}")
 
-    db.finish_run(run_id, stats, lines)
+    db.finish_run(run_id, stats, lines, failed_companies=[c["name"] for c in failed])
     db.add_scoring_stats(run_id, scored["scored"], scored["tokens"])
+    notify_strong_new_jobs(run_started_at, log=log)
     return stats
 
 
+def start_ollama() -> None:
+    """Open the Ollama app in the background (needed for scoring) and give it time to start.
+    The 07:30 LaunchAgent does this itself; the hourly catch-up only when it updates."""
+    subprocess.run(["open", "-ga", "Ollama"], check=False)
+    time.sleep(15)
+
+
+def catch_up_reason() -> str | None:
+    """Why a catch-up update is needed, or None if the last good update is recent enough."""
+    db.init_db()
+    now = datetime.now(timezone.utc)
+    if db.run_started_since((now - timedelta(hours=RUN_MAX_HOURS)).isoformat(timespec="seconds")):
+        return None  # an update is running right now (e.g. the 07:30 one)
+    last = db.last_successful_run_at()
+    if last is None:
+        return "no successful update yet"
+    hours = (now - datetime.fromisoformat(last)).total_seconds() / 3600
+    if hours <= CATCH_UP_AFTER_HOURS:
+        return None
+    return f"last successful update was {hours:.0f} hours ago"
+
+
+def main(argv: list[str] | None = None, log=print) -> dict | None:
+    parser = argparse.ArgumentParser(description="Fetch, filter and score every company's jobs.")
+    parser.add_argument("--catch-up", action="store_true",
+                        help=f"only update if the last successful update is over {CATCH_UP_AFTER_HOURS} hours old")
+    args = parser.parse_args(argv)
+    if args.catch_up:
+        reason = catch_up_reason()
+        if reason is None:
+            return None  # nothing to do: exit quietly
+        log(f"=== {datetime.now():%a %d %b %H:%M} catch-up: {reason}")
+        start_ollama()
+    return run(log=log)
+
+
 if __name__ == "__main__":
-    run()
+    main()

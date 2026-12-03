@@ -6,6 +6,7 @@ it fixed."""
 
 import gzip
 import sqlite3
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -191,3 +192,73 @@ def test_each_run_makes_a_readable_backup_and_keeps_14(daily_run, tracker):
     restored.write_bytes(gzip.decompress(newest.read_bytes()))
     with sqlite3.connect(restored) as conn:
         assert conn.execute("SELECT COUNT(*) FROM jobs").fetchone()[0] == 1
+
+
+# ------------------------------------------------- notification (issue #8)
+
+def test_a_strong_new_job_shows_a_notification_naming_the_company(daily_run):
+    result = daily_run([posting("AI Deployment Strategist")])  # scores 80
+    assert len(result.notifications) == 1
+    title, message = result.notifications[0]
+    assert title == "Job Tracker"
+    assert message.startswith("1 strong new job (75+): Acme AI.")
+
+
+def test_no_notification_without_a_strong_new_job(daily_run):
+    result = daily_run(
+        [posting("Decent Fit Role"), posting("People Partner"), posting("Senior Solutions Engineer")],
+        answers={
+            "Decent Fit Role": model_answer(role_match=6, level_match=7, profile_match=5),  # 62
+            "People Partner": model_answer(is_tech_ai_data_role=False),                     # strong but hidden
+        },                                                                                  # Senior: cut by the rules
+    )
+    assert result.notifications == []
+
+
+def test_a_job_already_notified_is_not_notified_again(daily_run):
+    daily_run([posting("AI Deployment Strategist")])
+    with db.connect() as conn:  # the next run is a day later (timestamps count whole seconds)
+        conn.execute("UPDATE jobs SET scored_at = '2000-01-01T00:00:00+00:00'")
+    assert daily_run([posting("AI Deployment Strategist")]).notifications == []
+
+
+# ---------------------------------------------- catch-up after sleep (issue #9)
+
+def record_run(hours_ago, companies_ok=1, finished=True):
+    db.init_db()
+    at = (datetime.now(timezone.utc) - timedelta(hours=hours_ago)).isoformat(timespec="seconds")
+    with db.connect() as conn:
+        conn.execute("INSERT INTO runs (started_at, finished_at, companies_ok) VALUES (?, ?, ?)",
+                     (at, at if finished else None, companies_ok))
+
+
+@pytest.fixture
+def catch_up(daily_run):
+    """Run `run_daily.py --catch-up`; True if it ran the update."""
+    daily_run([])  # sets up the fake feeds; this first run is then pushed into the past
+    with db.connect() as conn:
+        conn.execute("DELETE FROM runs")
+    return lambda: run_daily.main(["--catch-up"], log=lambda message: None) is not None
+
+
+def test_catch_up_skips_when_the_last_update_is_recent(catch_up):
+    record_run(hours_ago=3)
+    assert not catch_up()
+
+
+def test_catch_up_runs_when_the_last_update_is_over_20_hours_old(catch_up):
+    record_run(hours_ago=26)
+    assert catch_up()
+    assert not catch_up()  # and only once
+
+
+def test_catch_up_ignores_a_run_where_every_company_failed(catch_up):
+    record_run(hours_ago=26)
+    record_run(hours_ago=2, companies_ok=0)
+    assert catch_up()
+
+
+def test_catch_up_waits_while_an_update_is_running(catch_up):
+    record_run(hours_ago=26)
+    record_run(hours_ago=0.5, finished=False)
+    assert not catch_up()
