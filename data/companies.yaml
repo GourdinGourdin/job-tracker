@@ -52,7 +52,7 @@ companies:
   - {id: kyutai, name: Kyutai, category: startup, ats: manual, careers_url: "https://kyutai.org/", domain: kyutai.org}
   - {id: spendesk, name: Spendesk, category: scaleup, ats: teamtailor, ats_id: career.spendesk.com, careers_url: "https://www.spendesk.com/en/careers/", domain: spendesk.com}
   - {id: payfit, name: PayFit, category: scaleup, ats: teamtailor, ats_id: careers.payfit.com, careers_url: "https://payfit.com/careers/", domain: payfit.com}
-  - {id: zama, name: Zama, category: startup, ats: manual, careers_url: "https://www.zama.ai/", domain: zama.ai}
+  - {id: zama, name: Zama, category: startup, ats: deel, ats_id: zama, careers_url: "https://www.zama.ai/", domain: zama.ai}
 
   # ------------------------------------------- US AI companies (EU offices)
   - {id: anthropic, name: Anthropic, category: scaleup, ats: greenhouse, ats_id: anthropic, careers_url: "https://www.anthropic.com/careers", domain: anthropic.com}
@@ -73,7 +73,7 @@ companies:
   - {id: stripe, name: Stripe, category: scaleup, ats: greenhouse, ats_id: stripe, careers_url: "https://stripe.com/jobs", domain: stripe.com}
   - {id: wiz, name: Wiz, category: scaleup, ats: greenhouse, ats_id: wizinc, careers_url: "https://www.wiz.io/careers", domain: wiz.io}
   - {id: cursor, name: Cursor (Anysphere), category: scaleup, ats: manual, careers_url: "https://cursor.com/careers", domain: cursor.com}
-  - {id: revolut, name: Revolut, category: scaleup, ats: manual, careers_url: "https://www.revolut.com/careers/", domain: revolut.com}
+  - {id: revolut, name: Revolut, category: scaleup, ats: revolut, ats_id: revolut.com, careers_url: "https://www.revolut.com/careers/", domain: revolut.com}
 
   # ------------------------------------------------------------------ Big tech
   - {id: palantir, name: Palantir, category: bigtech, ats: lever, ats_id: palantir, careers_url: "https://www.palantir.com/careers/", domain: palantir.com}
@@ -92,16 +92,16 @@ companies:
 
   # ---------------------------------------- Corporates with AI / data teams
   - {id: ardian, name: Ardian, category: corporate, ats: workday, ats_id: ardian/wd103/ArdianCareers, careers_url: "https://www.ardian.com/join-us", domain: ardian.com}
-  - {id: vinci, name: Vinci, category: corporate, ats: manual, careers_url: "https://jobs.vinci.com/en", domain: vinci.com}
-  - {id: lvmh, name: LVMH, category: corporate, ats: manual, careers_url: "https://www.lvmh.com/join-us", domain: lvmh.com}
-  - {id: loreal, name: L'Oréal, category: corporate, ats: manual, careers_url: "https://careers.loreal.com/en_US/jobs", domain: loreal.com}
-  - {id: bnp-paribas, name: BNP Paribas, category: corporate, ats: manual, careers_url: "https://group.bnpparibas/en/careers", domain: bnpparibas.com}
+  - {id: vinci, name: Vinci, category: corporate, ats: radancy, ats_id: jobs.vinci.com/en, careers_url: "https://jobs.vinci.com/en", domain: vinci.com}
+  - {id: lvmh, name: LVMH, category: corporate, ats: manual, careers_url: "https://www.lvmh.com/join-us", domain: lvmh.com}  # manual: the job list only loads in a browser (no public feed)
+  - {id: loreal, name: L'Oréal, category: corporate, ats: radancy, ats_id: careers.loreal.com/en, careers_url: "https://careers.loreal.com/en_US/jobs", domain: loreal.com}
+  - {id: bnp-paribas, name: BNP Paribas, category: corporate, ats: manual, careers_url: "https://group.bnpparibas/en/careers", domain: bnpparibas.com}  # manual: the site answers 'Access Denied' to automated reading
   - {id: axa, name: AXA, category: corporate, ats: jibe, ats_id: careers.axa.com, careers_url: "https://www.axa.com/en/careers", domain: axa.com}
-  - {id: totalenergies, name: TotalEnergies, category: corporate, ats: manual, careers_url: "https://jobs.totalenergies.com/en_US/careers", domain: totalenergies.com}
+  - {id: totalenergies, name: TotalEnergies, category: corporate, ats: avature, ats_id: jobs.totalenergies.com/en_US/careers, careers_url: "https://jobs.totalenergies.com/en_US/careers", domain: totalenergies.com}
   - {id: schneider-electric, name: Schneider Electric, category: corporate, ats: jibe, ats_id: careers.se.com, careers_url: "https://www.se.com/ww/en/about-us/careers/overview.jsp", domain: se.com}
-  - {id: orange, name: Orange, category: corporate, ats: manual, careers_url: "https://orange.jobs/", domain: orange.com}
+  - {id: orange, name: Orange, category: corporate, ats: phenom, ats_id: orange.jobs/gb/en, careers_url: "https://orange.jobs/", domain: orange.com}
   - {id: capgemini-invent, name: Capgemini Invent, category: corporate, ats: manual, careers_url: "https://www.capgemini.com/fr-fr/carrieres/", domain: capgemini.com}
-  - {id: bcg-x, name: BCG X, category: corporate, ats: manual, careers_url: "https://careers.bcg.com/", domain: bcg.com}
+  - {id: bcg-x, name: BCG X, category: corporate, ats: phenom, ats_id: "careers.bcg.com/global/en?company=BCG X", careers_url: "https://careers.bcg.com/", domain: bcg.com}
   - {id: quantumblack, name: QuantumBlack (McKinsey), category: corporate, ats: manual, careers_url: "https://www.mckinsey.com/careers", domain: mckinsey.com}
 
   # ------------------------------------------------------- Funds (AI / tech)

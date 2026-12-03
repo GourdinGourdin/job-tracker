@@ -60,7 +60,7 @@ Open a terminal in this folder (`job-tracker`), then:
 | `scoring.py` | AI fit score with a local model (Ollama) |
 | `refilter.py` | Re-applies the title/location rules after you change `prefilter.py` |
 | `run_daily.py` | Fetches every company's jobs and saves them |
-| `fetchers/` | One file per job system (Greenhouse, Lever, Ashby, Workable, Workday, Jibe, Teamtailor, Amazon, Microsoft) |
+| `fetchers/` | One file per job system (Greenhouse, Lever, Ashby, Workable, Workday, Jibe, Teamtailor, Amazon, Microsoft, and the HTML sites Phenom, Radancy, Avature, Deel, Revolut) |
 | `prefilter.py` | Cheap rules: senior titles, work-study, outside Europe (unless VIE/graduate), posted over a month ago, requires a language other than French/English |
 | `db.py` | Every database query (SQLite file `tracker.db`) |
 | `models.py` | The shape of a Job and a Company |

@@ -1,11 +1,15 @@
 """Small helpers every fetcher uses: download JSON, clean HTML, read dates."""
 
 import html
+import json
+import re
 import time
 from datetime import datetime, timezone
 from html.parser import HTMLParser
 
 import httpx
+
+from locations import parse_location
 
 USER_AGENT = "job-tracker/0.1 (personal job search tool)"
 
@@ -38,9 +42,42 @@ def post_json(url: str, body: dict):
     return _request("POST", url, json=body, headers={"Accept": "application/json"}).json()
 
 
-def get_text(url: str) -> str:
-    """Download a URL as text (RSS feeds)."""
-    return _request("GET", url).text
+def get_text(url: str, params=None) -> str:
+    """Download a URL as text (RSS feeds, HTML pages)."""
+    return _request("GET", url, params=params).text
+
+
+# Sites read page by page as HTML get a short pause between requests, to stay polite.
+PAUSE_SECONDS = 1
+
+
+def pause() -> None:
+    time.sleep(PAUSE_SECONDS)
+
+
+def in_europe(place: str | None) -> bool:
+    """True if this place name ('France', 'Paris, France', 'MOLDOVA') is in Europe."""
+    return any(p.continent == "EU" for p in parse_location(place))
+
+
+def json_ld_description(page: str) -> str:
+    """The description of a job page's 'JobPosting' block: the standard
+    (schema.org) summary many careers sites add for search engines."""
+    for block in re.findall(r'<script[^>]*application/ld\+json[^>]*>(.*?)</script>', page, re.S):
+        try:
+            data = json.loads(block)
+        except ValueError:
+            continue
+        for item in data if isinstance(data, list) else [data]:
+            if isinstance(item, dict) and item.get("@type") == "JobPosting":
+                return html_to_text(item.get("description"))
+    return ""
+
+
+def next_data(page: str) -> dict:
+    """The data a Next.js site puts in its page (<script id="__NEXT_DATA__">)."""
+    found = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', page, re.S)
+    return json.loads(found.group(1)) if found else {}
 
 
 class _TextExtractor(HTMLParser):
