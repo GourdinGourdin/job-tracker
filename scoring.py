@@ -1,7 +1,7 @@
 """AI fit scoring: an LLM reads each job and rates how well it fits you.
 
 How it works, for each job that has no score yet:
-  1. build a prompt: your profile (CV + brief + recent dismissals) + the job
+  1. build a prompt: your profile (CV + brief + recent dismissals and saves) + the job
   2. ask the model for a JSON answer with a fixed shape (JobScore below)
   3. apply the hide rules (3+ years, wrong contract, not a tech role...)
   4. save the score in the database
@@ -15,10 +15,17 @@ Where the model runs (set in .env, optional):
 """
 
 import argparse
+import hashlib
+import json
 import os
 import re
+import statistics
+import subprocess
+import sys
+import threading
 import time
-from datetime import date
+from collections import Counter
+from datetime import date, datetime
 from pathlib import Path
 from typing import Literal
 
@@ -154,6 +161,9 @@ INSTRUCTIONS = """You screen job postings for one candidate. Today is {today}.
 ## Recently rejected by the candidate (learn from these reasons)
 {dismissals}
 
+## Recently saved by the candidate (jobs like these fit well)
+{saves}
+
 ## How to answer
 Return JSON only, with these fields:
 Rate three parts of the fit, each from 0 to 10. Use the whole scale, including 1, 4, 6 and 9: precise ratings let the candidate rank jobs.
@@ -204,6 +214,30 @@ def format_dismissals() -> str:
     if not rows:
         return "None yet."
     return "\n".join(f"- {r['title']} at {r['company']}: {r['dismiss_reason']}" for r in rows)
+
+
+def format_saves() -> str:
+    """Up to 5 jobs you kept, newest first, as positive examples. Kept short for a small model."""
+    rows = db.recent_saves(5)
+    if not rows:
+        return "None yet."
+    lines = []
+    for r in rows:
+        matches = json.loads(r["matches"]) if r["matches"] else []
+        why = ", ".join(matches) if matches else (r["fit_reason"] or "")[:80]
+        lines.append(f"- {r['title']} at {r['company']}" + (f": {why}" if why else ""))
+    return "\n".join(lines)
+
+
+def profile_hash() -> str | None:
+    """A short fingerprint of your profile (brief + CV text), stored with each score
+    so the dashboard can tell when scores were made with an older profile.
+    None when there is no profile yet."""
+    try:
+        text = load_profile()
+    except RuntimeError:
+        return None
+    return hashlib.sha1(text.encode()).hexdigest()[:16]
 
 
 def hide_reason(score: JobScore) -> str | None:
@@ -339,7 +373,7 @@ def job_prompt(job) -> str:
 
 def system_prompt() -> str:
     return INSTRUCTIONS.format(today=date.today().isoformat(), profile=load_profile(),
-                               dismissals=format_dismissals())
+                               dismissals=format_dismissals(), saves=format_saves())
 
 
 def jobs_in_priority_order(rescore: bool = False) -> list[dict]:
@@ -364,6 +398,7 @@ def score_pending(max_jobs: int | None = None, max_minutes: float | None = None,
     With `rescore`, score the visible jobs again instead (safe to stop midway)."""
     stats = {"scored": 0, "hidden": 0, "errors": 0, "tokens": 0, "stopped_early": False}
     system = system_prompt()
+    profile = profile_hash()
     jobs = jobs_in_priority_order(rescore)
     if max_jobs is not None:
         jobs = jobs[:max_jobs]
@@ -395,7 +430,8 @@ def score_pending(max_jobs: int | None = None, max_minutes: float | None = None,
 
         errors_in_a_row = 0
         hidden = hide_reason(score)
-        db.save_score(job["key"], {**score.model_dump(), "fit_score": fit_score(score)}, hidden, MODEL)
+        db.save_score(job["key"], {**score.model_dump(), "fit_score": fit_score(score)}, hidden, MODEL,
+                      profile_hash=profile)
         stats["scored"] += 1
         stats["hidden"] += hidden is not None
         stats["tokens"] += tokens
@@ -416,6 +452,82 @@ def free_model_memory() -> None:
         _client.post(f"{OLLAMA_URL}/api/generate", json={"model": MODEL, "keep_alive": 0}, timeout=30)
     except httpx.HTTPError:
         pass  # Ollama not running: nothing to free
+
+
+# ------------------------------------------- rescore after a profile change
+
+RESCORE_TASK = "rescore"
+DEFAULT_SECONDS_PER_JOB = 10
+
+
+def profile_change() -> int | None:
+    """When most visible jobs were scored with another version of your profile:
+    how many jobs a rescore would score again. None otherwise, including when
+    most jobs were scored before profiles were tracked (unknown, not changed)."""
+    current = profile_hash()
+    hashes = db.rescore_profile_hashes()
+    if current is None or not hashes:
+        return None
+    most_common = Counter(hashes).most_common(1)[0][0]
+    if most_common is None or most_common == current:
+        return None
+    return len(hashes)
+
+
+def seconds_per_job() -> float:
+    """How long one score takes on this Mac, from the gaps between recent scores."""
+    times = [datetime.fromisoformat(t) for t in db.recent_score_times()]
+    gaps = [(a - b).total_seconds() for a, b in zip(times, times[1:])]
+    gaps = [g for g in gaps if 0 < g <= 120]  # longer gaps are between runs, not between jobs
+    return statistics.median(gaps) if len(gaps) >= 5 else DEFAULT_SECONDS_PER_JOB
+
+
+def _alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def rescore_status() -> dict | None:
+    """The rescore started from the dashboard, while it runs: {"done", "total"}. Else None."""
+    task = db.get_task(RESCORE_TASK)
+    if task is None or task["finished_at"]:
+        return None
+    if task["pid"] is None:  # just started: the process id is saved a moment later
+        started = datetime.fromisoformat(task["started_at"])
+        if (datetime.now(started.tzinfo) - started).total_seconds() > 60:
+            return None
+    elif not _alive(task["pid"]):  # stopped without finishing (crash, Mac restarted)
+        return None
+    total = task["total"] or 0
+    return {"done": min(db.count_scored_since(task["started_at"]), total), "total": total}
+
+
+def _launch(args: list[str]) -> int:
+    """Start a process in the background and return its id. Its output goes to logs/rescore.log."""
+    log_dir = ROOT / "logs"
+    log_dir.mkdir(exist_ok=True)
+    with open(log_dir / "rescore.log", "a") as log:
+        process = subprocess.Popen(args, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,
+                                   env={**os.environ, "JOB_TRACKER_DB": str(db.DB_PATH)},
+                                   start_new_session=True)
+    threading.Thread(target=process.wait, daemon=True).start()  # collect it when it ends
+    return process.pid
+
+
+def start_background_rescore() -> bool:
+    """Rescore the visible jobs in a separate process, so the dashboard stays usable.
+    Returns False (and starts nothing) if a rescore is already running."""
+    if rescore_status() is not None:
+        return False
+    db.start_task(RESCORE_TASK, len(db.rescore_profile_hashes()))
+    pid = _launch([sys.executable, str(ROOT / "scoring.py"), "--rescore", "--task", RESCORE_TASK])
+    db.set_task_pid(RESCORE_TASK, pid)
+    return True
 
 
 # ------------------------------------------------------- compare local models
@@ -488,9 +600,14 @@ if __name__ == "__main__":
     parser.add_argument("--compare", nargs="+", metavar="MODEL",
                         help="compare local models on the same jobs without saving, e.g. "
                              "--compare ministral-3:8b qwen3.5:4b --limit 20")
+    parser.add_argument("--task", help=argparse.SUPPRESS)  # set by the dashboard: marks the task done at the end
     args = parser.parse_args()
     db.init_db()
     if args.compare:
         compare_models(args.compare, args.limit or 20, ROOT / "model-comparison.md")
     else:
-        score_pending(max_jobs=args.limit, max_minutes=args.minutes, rescore=args.rescore)
+        try:
+            score_pending(max_jobs=args.limit, max_minutes=args.minutes, rescore=args.rescore)
+        finally:
+            if args.task:
+                db.finish_task(args.task)

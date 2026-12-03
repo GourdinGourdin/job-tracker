@@ -88,6 +88,15 @@ CREATE TABLE IF NOT EXISTS runs (
     jobs_closed      INTEGER DEFAULT 0,
     log              TEXT
 );
+
+-- Background tasks started from the dashboard (e.g. a rescore), one row per kind.
+CREATE TABLE IF NOT EXISTS tasks (
+    name        TEXT PRIMARY KEY,
+    started_at  TEXT NOT NULL,
+    finished_at TEXT,
+    pid         INTEGER,
+    total       INTEGER
+);
 """
 
 
@@ -141,6 +150,7 @@ EXTRA_COLUMNS = {
         "concerns": "TEXT",          # JSON list: short concerns
         "start_month": "TEXT",       # "YYYY-MM", "asap" or "unknown", from the posting
         "apply_by": "TEXT",          # YYYY-MM-DD application deadline, from the posting
+        "profile_hash": "TEXT",      # hash of the profile (brief + CV) the score was made with
     },
     "companies": {
         "domain": "TEXT",            # e.g. mistral.ai, used for the logo
@@ -425,14 +435,15 @@ def save_description(key: str, description: str) -> None:
         )
 
 
-def save_score(key: str, score: dict, hidden_reason: str | None, model: str) -> None:
+def save_score(key: str, score: dict, hidden_reason: str | None, model: str,
+               profile_hash: str | None = None) -> None:
     with connect() as conn:
         conn.execute(
             """
             UPDATE jobs SET fit_score = ?, fit_reason = ?, role_family = ?, contract_type = ?,
                 years_required = ?, start_date_hint = ?, language = ?, hidden_reason = ?,
                 scored_at = ?, score_model = ?, score_parts = ?, matches = ?, concerns = ?,
-                start_month = ?, apply_by = ?
+                start_month = ?, apply_by = ?, profile_hash = ?
             WHERE key = ?
             """,
             (score["fit_score"], score["reason"], score["role_family"], score["contract_type"],
@@ -440,7 +451,7 @@ def save_score(key: str, score: dict, hidden_reason: str | None, model: str) -> 
              hidden_reason, now(), model,
              json.dumps({k: score.get(k) for k in ("role_match", "level_match", "profile_match")}),
              json.dumps(score.get("matches") or []), json.dumps(score.get("concerns") or []),
-             score.get("start_month"), score.get("apply_by"), key),
+             score.get("start_month"), score.get("apply_by"), profile_hash, key),
         )
 
 
@@ -461,6 +472,93 @@ def recent_dismissals(limit: int = 20) -> list[sqlite3.Row]:
             """,
             (limit,),
         ).fetchall()
+
+
+# A job you kept: saved, applied or further along (not rejected by the company).
+KEPT_STATUSES = ("saved", "applied", "interview", "offer")
+
+
+def recent_saves(limit: int = 5) -> list[sqlite3.Row]:
+    """The jobs you kept most recently, newest first (ties broken by key, so the order is stable)."""
+    marks = ", ".join("?" * len(KEPT_STATUSES))
+    with connect() as conn:
+        return conn.execute(
+            f"""
+            SELECT j.title, c.name AS company, j.fit_reason, j.matches
+            FROM jobs j JOIN companies c ON c.id = j.company_id
+            WHERE j.status IN ({marks})
+            ORDER BY j.status_updated_at DESC, j.key LIMIT ?
+            """,
+            (*KEPT_STATUSES, limit),
+        ).fetchall()
+
+
+def decisions() -> list[sqlite3.Row]:
+    """Every job you kept or dismissed, with its score and dismiss reason."""
+    marks = ", ".join("?" * len(KEPT_STATUSES))
+    with connect() as conn:
+        return conn.execute(
+            f"""
+            SELECT CASE WHEN status = 'dismissed' THEN 'dismissed' ELSE 'kept' END AS decision,
+                   fit_score, dismiss_reason
+            FROM jobs WHERE status = 'dismissed' OR status IN ({marks})
+            """,
+            KEPT_STATUSES,
+        ).fetchall()
+
+
+def rescore_profile_hashes() -> list[str | None]:
+    """The profile hash of each job a rescore would score again (None = scored before hashes)."""
+    with connect() as conn:
+        return [row[0] for row in conn.execute(
+            """
+            SELECT j.profile_hash FROM jobs j JOIN companies c ON c.id = j.company_id
+            WHERE c.active = 1 AND j.closed = 0 AND j.filtered_reason IS NULL
+              AND j.fit_score IS NOT NULL AND j.hidden_reason IS NULL AND j.status != 'dismissed'
+            """
+        )]
+
+
+def recent_score_times(limit: int = 200) -> list[str]:
+    """When the last `limit` scores were saved (UTC, ISO), newest first."""
+    with connect() as conn:
+        return [row[0] for row in conn.execute(
+            "SELECT scored_at FROM jobs WHERE scored_at IS NOT NULL ORDER BY scored_at DESC LIMIT ?", (limit,)
+        )]
+
+
+def count_scored_since(iso_time: str) -> int:
+    with connect() as conn:
+        return conn.execute("SELECT COUNT(*) FROM jobs WHERE scored_at >= ?", (iso_time,)).fetchone()[0]
+
+
+# ------------------------------------------------------- background tasks
+
+def get_task(name: str) -> dict | None:
+    with connect() as conn:
+        row = conn.execute("SELECT * FROM tasks WHERE name = ?", (name,)).fetchone()
+    return dict(row) if row else None
+
+
+def start_task(name: str, total: int) -> str:
+    """Record that a task starts now (replacing the last one of that kind). Returns the start time."""
+    started = now()
+    with connect() as conn:
+        conn.execute(
+            "INSERT OR REPLACE INTO tasks (name, started_at, finished_at, pid, total) VALUES (?, ?, NULL, NULL, ?)",
+            (name, started, total),
+        )
+    return started
+
+
+def set_task_pid(name: str, pid: int) -> None:
+    with connect() as conn:
+        conn.execute("UPDATE tasks SET pid = ? WHERE name = ?", (pid, name))
+
+
+def finish_task(name: str) -> None:
+    with connect() as conn:
+        conn.execute("UPDATE tasks SET finished_at = ? WHERE name = ? AND finished_at IS NULL", (now(), name))
 
 
 def add_scoring_stats(run_id: int, jobs_scored: int, tokens_used: int) -> None:
