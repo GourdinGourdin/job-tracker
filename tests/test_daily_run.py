@@ -59,12 +59,11 @@ def test_outside_europe_is_cut_but_vie_and_graduate_programmes_are_kept(daily_ru
     assert kept(result, "Graduate Programme - Strategy")
 
 
-def test_us_jobs_are_kept_at_a_starred_company(daily_run, monkeypatch):
-    monkeypatch.setattr(run_daily, "load_seed_companies", lambda: [COMPANY.model_copy(update={"starred": True})])
+def test_us_jobs_are_kept_at_a_starred_company(daily_run):
     result = daily_run([
         posting("Solutions Engineer", location="New York, NY"),
         posting("Business Analyst", location="Singapore"),
-    ])
+    ], company=COMPANY.model_copy(update={"starred": True}))
     assert kept(result, "Solutions Engineer")
     assert result.job("Solutions Engineer")["fit_score"] is not None
     # Only the US gets the starred exception.
