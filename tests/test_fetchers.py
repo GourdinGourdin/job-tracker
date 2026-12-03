@@ -1,4 +1,5 @@
-"""The fetchers for Workday, Jibe, Teamtailor, Amazon and Microsoft, run through
+"""The fetchers for Workday, Jibe, Teamtailor, Amazon, Microsoft and the HTML
+sites (Phenom, Radancy, Avature, Deel, Revolut), run through
 the whole daily update. Each site's answers are small saved samples in
 tests/fixtures/ (trimmed from the real sites): nothing touches the network."""
 
@@ -10,7 +11,7 @@ import httpx
 import pytest
 
 import prefilter
-from fetchers import FETCHERS, amazon, base, jibe, microsoft
+from fetchers import FETCHERS, amazon, avature, base, jibe, microsoft, phenom, radancy
 from models import Company
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -27,6 +28,7 @@ def site(monkeypatch):
     that picks the sample file for each request. Returns the list of requests made."""
     monkeypatch.setattr(base, "RATE_LIMIT_WAITS", [0, 0])
     monkeypatch.setattr(microsoft, "SECONDS_BETWEEN_PAGES", 0)
+    monkeypatch.setattr(base, "PAUSE_SECONDS", 0)
     requests: list[httpx.Request] = []
 
     def serve(pick):
@@ -207,6 +209,155 @@ def test_microsoft_searches_each_country_and_retries_when_rate_limited(daily_run
     assert architect["posted_at"] == datetime.fromtimestamp(1795000000, tz=timezone.utc).isoformat()
     # The description is downloaded at scoring time, as for Workday.
     assert architect["description"].startswith("Overview\nHelp customers build AI apps on Azure.")
+
+
+# ------------------------------------------------------------------- Phenom
+
+def test_phenom_asks_for_european_countries_and_the_chosen_company(daily_run, site, monkeypatch):
+    monkeypatch.setattr(phenom, "PAGE_SIZE", 2)  # the samples have 2 jobs, then 1
+    monkeypatch.setattr(prefilter, "MAX_AGE_DAYS", 100_000)  # the sample's dates are fixed
+
+    def pick(request):
+        if request.url.path.endswith("/search-results"):
+            return "phenom_search_page.html"
+        if request.url.path.startswith("/global/en/job/"):
+            return "phenom_job.html"
+        return f"phenom_widgets_page{json.loads(request.content)['from'] // 2 + 1}.json"
+
+    requests = site(pick)
+    result = daily_run(None, feed=FETCHERS["phenom"],
+                       company=company("phenom", "careers.bcg.com/global/en?company=BCG X", "BCG X"))
+
+    assert str(requests[0].url) == "https://careers.bcg.com/global/en/search-results"
+    searches = [json.loads(r.content) for r in requests if r.method == "POST"]
+    assert [s["from"] for s in searches] == [0, 2]
+    # Only the European countries listed on the page, and only BCG X.
+    assert searches[0]["selected_fields"] == {"company": ["BCG X"], "country": ["France", "Germany"]}
+    assert searches[0]["lang"] == "en_global" and searches[0]["pageId"] == "page15"
+    assert result.stats["jobs_seen"] == 3
+
+    intern = result.job("Forward Deployed AI Scientist, Internship, France - BCG X")
+    assert intern["location"] == "Paris, France"
+    assert intern["employment_type"] == "Internship"
+    assert intern["url"] == ("https://careers.bcg.com/global/en/job/59330/"
+                             "Forward-Deployed-AI-Scientist-Internship-France-BCG-X")
+    assert intern["posted_at"].startswith("2026-12-01")
+    # The description comes from the job's page, at scoring time.
+    assert intern["description"] == "Who We Are\n- Build AI solutions with clients."
+    lead = result.job("Lead Forward Deployed AI Engineer - BCG X")
+    assert lead["location"] == "Paris, France / Berlin, Germany"
+    assert lead["remote"] == "hybrid"
+
+
+# ------------------------------------------------------------------ Radancy
+
+def test_radancy_reads_the_country_filter_then_european_jobs_page_by_page(daily_run, site):
+    def pick(request):
+        if "SearchFiltersModuleName" in request.url.params:
+            return "radancy_filters.json"
+        if "/job/" in request.url.path:
+            return httpx.Response(200, text='<script type="application/ld+json">{"@type": "JobPosting", '
+                                            '"description": "Analyse sales data."}</script>')
+        return f"radancy_page{request.url.params['CurrentPage']}.json"
+
+    requests = site(pick)
+    result = daily_run(None, feed=FETCHERS["radancy"], company=company("radancy", "jobs.vinci.com/en", "Vinci"))
+
+    searches = [r.url.params for r in requests if r.url.path == "/en/search-jobs/results"]
+    assert len(searches) == 3  # the filters, then pages 1 and 2
+    countries = [v for k, v in searches[1].multi_items() if k.endswith("].ID")]
+    assert countries == ["3017382", "2921044"]  # France and Germany, not the US or Japan
+    assert searches[1]["RecordsPerPage"] == str(radancy.PAGE_SIZE)
+    assert [s["CurrentPage"] for s in searches[1:]] == ["1", "2"]
+    assert result.stats["jobs_seen"] == 3
+
+    intern = result.job("Data Analyst Intern (H/F)")
+    assert intern["ats_job_id"] == "47186299520"
+    assert intern["location"] == "Paris, Île-de-France Region, France"
+    assert intern["department"] == "Digital / It"
+    assert intern["url"] == "https://jobs.vinci.com/en/job/paris/data-analyst-intern/1440/47186299520"
+    assert intern["description"] == "Analyse sales data."
+    assert result.job("AI Product Owner")["location"] == "Clichy, Île-de-France Region, France"
+
+
+# ------------------------------------------------------------------ Avature
+
+def test_avature_keeps_european_jobs_and_stops_at_old_ones(daily_run, site, monkeypatch):
+    monkeypatch.setattr(prefilter, "MAX_AGE_DAYS", 100_000)  # the sample's dates are fixed
+    # Jobs from November 2026 count as recent; the 2023 job on page 2 ends the reading.
+    days = (datetime.now(timezone.utc) - datetime(2026, 11, 1, tzinfo=timezone.utc)).days
+    monkeypatch.setattr(avature, "MAX_AGE_DAYS", days + 30)
+
+    def pick(request):
+        if "/JobDetail/" in request.url.path:
+            return "avature_job.html"
+        return "avature_page1.html" if request.url.params["jobOffset"] == "0" else "avature_page2.html"
+
+    requests = site(pick)
+    result = daily_run(None, feed=FETCHERS["avature"],
+                       company=company("avature", "jobs.totalenergies.com/en_US/careers", "TotalEnergies"))
+
+    offsets = [r.url.params["jobOffset"] for r in requests if r.url.path.endswith("/SearchJobs")]
+    assert offsets == ["0", "20"]  # page 2 holds only old jobs: no page 3
+    assert result.stats["jobs_seen"] == 2  # France and Hungary; not Malaysia, not the 2023 job
+
+    intern = result.job("STAGE - Data Scientist H/F")
+    assert intern["ats_job_id"] == "86950"
+    assert intern["location"] == "France"
+    assert intern["employment_type"] == "Internship"
+    assert intern["posted_at"].startswith("2026-12-02")
+    assert intern["description"] == ("Country: France\nCity: PALAISEAU\n"
+                                     "Activities\nBuild forecasting models for flexible assets.")
+    # A link without the title in it still gives the job's number.
+    assert result.job("Deputy Chief Accountant")["ats_job_id"] == "86372"
+
+
+# --------------------------------------------------------------------- Deel
+
+def test_deel_reads_the_jobs_written_in_the_board_page(daily_run, site, monkeypatch):
+    monkeypatch.setattr(prefilter, "MAX_AGE_DAYS", 100_000)  # the sample's dates are fixed
+
+    def pick(request):
+        if "/job-details/" in request.url.path:
+            return httpx.Response(200, text='<script type="application/ld+json">{"@type": "JobPosting", '
+                                            '"description": "About Zama. Work on FHE."}</script>')
+        return "deel_board.html"
+
+    requests = site(pick)
+    result = daily_run(None, feed=FETCHERS["deel"], company=company("deel", "zama", "Zama"))
+
+    assert str(requests[0].url) == "https://jobs.deel.com/zama"
+    assert result.stats["jobs_seen"] == 2  # the job's tag (it also has an id and jobId) is not a job
+    intern = result.job("Applied Cryptography Intern")
+    assert intern["location"] == "Paris, France"
+    assert intern["remote"] == "hybrid"
+    assert intern["department"] == "Research"
+    assert intern["url"] == "https://jobs.deel.com/zama/job-details/01d1bb2a-7105-4c1f-82fb-ba6b8950223b/overview"
+    assert intern["posted_at"].startswith("2026-11-20")
+    assert intern["description"] == "About Zama. Work on FHE."
+    siem = result.job("SIEM Detection Engineer (Remote)")
+    assert siem["employment_type"] == "Contract, Full-time"
+    assert siem["department"] == "Security"
+
+
+# ------------------------------------------------------------------ Revolut
+
+def test_revolut_keeps_positions_with_a_european_location(daily_run, site):
+    requests = site(lambda request: "revolut_careers.html" if request.url.path == "/careers/"
+                    else "revolut_position.html")
+    result = daily_run(None, feed=FETCHERS["revolut"], company=company("revolut", "revolut.com", "Revolut"))
+
+    assert str(requests[0].url) == "https://www.revolut.com/careers/"
+    assert result.stats["jobs_seen"] == 2  # not the Brazil-only position
+    android = result.job("Software Engineer (Android)")
+    assert android["location"] == "Madrid, Spain / Poland - Remote / Dubai, United Arab Emirates"
+    assert android["remote"] is None  # offices and remote: depends on the place
+    assert android["department"] == "Engineering"
+    assert android["url"] == ("https://www.revolut.com/careers/position/"
+                              "software-engineer-android-8d4b9dfa-d4b4-46a1-8e7e-f9a6d526271d/")
+    analyst = result.job("Data Analyst (Credit)")
+    assert analyst["remote"] == "onsite"
+    assert analyst["description"] == "About Revolut\nBuild credit models."
 
 
 # -------------------------------------------------------------- posted dates
