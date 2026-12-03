@@ -92,7 +92,7 @@ companies:
 
   # ---------------------------------------- Corporates with AI / data teams
   - {id: ardian, name: Ardian, category: corporate, ats: workday, ats_id: ardian/wd103/ArdianCareers, careers_url: "https://www.ardian.com/join-us", domain: ardian.com}
-  - {id: vinci, name: Vinci, category: corporate, ats: radancy, ats_id: jobs.vinci.com/en, careers_url: "https://jobs.vinci.com/en", domain: vinci.com}
+  - {id: vinci, name: Vinci, category: corporate, ats: manual, careers_url: "https://jobs.vinci.com/en", domain: vinci.com}  # manual for now: the Radancy feed works (ats: radancy, ats_id: jobs.vinci.com/en) but lists ~5,000 European jobs, mostly construction trades, with no posting date; needs a title keyword filter first
   - {id: lvmh, name: LVMH, category: corporate, ats: manual, careers_url: "https://www.lvmh.com/join-us", domain: lvmh.com}  # manual: the job list only loads in a browser (no public feed)
   - {id: loreal, name: L'Oréal, category: corporate, ats: radancy, ats_id: careers.loreal.com/en, careers_url: "https://careers.loreal.com/en_US/jobs", domain: loreal.com}
   - {id: bnp-paribas, name: BNP Paribas, category: corporate, ats: manual, careers_url: "https://group.bnpparibas/en/careers", domain: bnpparibas.com}  # manual: the site answers 'Access Denied' to automated reading
