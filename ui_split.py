@@ -1,0 +1,294 @@
+"""The split view shared by Triage and Explore.
+
+Left: a thin list of jobs (logo, title, company, score), 25 per page.
+Right: the selected job's details, actions and description.
+
+Click a row to open it: just looking changes nothing. Save, Applied and
+Dismiss are what take a job out of Triage (and jump to the next one).
+
+Each view has a `prefix` ("tr" for Triage, "ex" for Explore) so its widgets
+and its "current job" never mix with the other view's.
+"""
+
+import html
+import json
+import re
+from datetime import date
+
+import pandas as pd
+import streamlit as st
+
+import db
+from prefilter import is_vie_or_graduate
+from ui_common import (ALL_STATUSES, CATEGORIES, DISMISS_REASONS, PIPELINE_STATUSES, STATUS_LABELS,
+                       WORK_MODES, ago, bump_data, has, logo_html, score_level)
+
+LIST_PAGE = 25
+PANE_HEIGHT = 620
+STATUS_DONE = {"saved": "Saved", "applied": "Applied", "dismissed": "Dismissed", "new": "Restored"}
+
+
+# ------------------------------------------------------------------- state
+
+def _go(prefix: str, key: str):
+    st.session_state[f"{prefix}_cur"] = key
+
+
+def _act(prefix: str, job_key: str, title: str, status: str, reason: str | None, next_key: str | None):
+    db.set_status(job_key, status, dismiss_reason=reason)
+    bump_data()
+    st.session_state.toast = f"{STATUS_DONE.get(status, STATUS_LABELS.get(status, status))}: {title}"
+    if next_key:
+        st.session_state[f"{prefix}_cur"] = next_key
+
+
+def _save_pipeline(job_key: str, form_key: str):
+    values = {name: st.session_state[f"{form_key}_{name}"]
+              for name in ("status", "next_step", "next_step_date", "contact", "notes")}
+    values = {k: (v.isoformat() if isinstance(v, date) else (v or None)) for k, v in values.items()}
+    db.update_application(job_key, values)
+    bump_data()
+    st.session_state.toast = "Application updated"
+
+
+# -------------------------------------------------------------------- list
+
+def clean_reason(text) -> str:
+    """The AI sometimes writes **bold** markdown: remove the stars."""
+    return re.sub(r"\*\*|__|`", "", str(text)) if has(text) else ""
+
+
+def _row(job, prefix: str, selected: bool):
+    classes = ["jrow"]
+    if selected:
+        classes.append("sel")
+    if job["status"] == "dismissed":
+        classes.append("gone")
+    score = job["fit_score"]
+    badge = (f'<span class="rscore {score_level(score)}">{int(score)}</span>' if pd.notna(score)
+             else '<span class="rscore none">·</span>')
+    tag = "" if job["status"] == "new" else f'<span class="rtag">{STATUS_LABELS[job["status"]]}</span>'
+    title = html.escape(job["title"])
+    sub = html.escape(f'{job["company"]} · {job["place"]}')
+    with st.container(key=f"row_{prefix}_{job['key']}"):
+        st.markdown(
+            f'<div class="{" ".join(classes)}">{logo_html(job["domain"], job["company"])}'
+            f'<div class="rmain"><div class="rtitle">{title}</div><div class="rsub">{sub}{tag}</div></div>'
+            f'<div class="rside">{badge}<span class="rage">{ago(job["date"])}</span></div></div>',
+            unsafe_allow_html=True,
+        )
+        # An invisible button covers the whole row, so a click anywhere selects it.
+        st.button(" ", key=f"rowbtn_{prefix}_{job['key']}", on_click=_go, args=(prefix, job["key"]))
+
+
+def _job_list(view: pd.DataFrame, prefix: str, idx: int):
+    page = idx // LIST_PAGE
+    start, end = page * LIST_PAGE, min((page + 1) * LIST_PAGE, len(view))
+    with st.container(height=PANE_HEIGHT - 52, key=f"list_{prefix}", border=False):
+        for i in range(start, end):
+            _row(view.iloc[i], prefix, selected=i == idx)
+
+    keys = view["key"]
+    with st.container(horizontal=True, vertical_alignment="center", gap="xsmall", key=f"pager_{prefix}"):
+        st.markdown(f'<span class="pager-text">{idx + 1} of {len(view):,}</span>', unsafe_allow_html=True)
+        st.space("stretch")
+        last_start = (len(view) - 1) // LIST_PAGE * LIST_PAGE
+        for icon, name, tip, target, off in (
+            ("first_page", "pgfirst", "First page", 0, page == 0),
+            ("chevron_left", "pgprev", "Previous page", max(start - LIST_PAGE, 0), page == 0),
+            ("chevron_right", "pgnext", "Next page", min(end, len(view) - 1), end >= len(view)),
+            ("last_page", "pglast", "Last page", last_start, end >= len(view)),
+        ):
+            st.button("", icon=f":material/{icon}:", key=f"{name}_{prefix}", help=tip, disabled=off,
+                      on_click=_go, args=(prefix, keys.iloc[target]))
+
+
+# ------------------------------------------------------------- detail pane
+
+def _chips(job) -> list[str]:
+    chips = [x for x in (job["role_label"], job["contract_label"]) if has(x)]
+    if is_vie_or_graduate(job["title"], job["description"]):
+        chips.append("VIE / Graduate")
+    if pd.notna(job["years_required"]):
+        chips.append(f"{int(job['years_required'])} yrs asked")
+    if has(job["start_date_hint"]):
+        chips.append(f"Start: {job['start_date_hint']}")
+    if has(job["language"]):
+        chips.append(str(job["language"]).upper())
+    return chips
+
+
+def _json_list(text) -> list:
+    try:
+        return json.loads(text) if has(text) else []
+    except ValueError:
+        return []
+
+
+def _ai_chips(job) -> str:
+    """✓ what fits and ⚠ what doesn't, written by the AI, plus the 3 ratings."""
+    out = "".join(f'<span class="chip ok">✓ {html.escape(str(m))}</span>' for m in _json_list(job["matches"]))
+    out += "".join(f'<span class="chip warn">⚠ {html.escape(str(c))}</span>' for c in _json_list(job["concerns"]))
+    try:
+        parts = json.loads(job["score_parts"]) if has(job["score_parts"]) else {}
+    except ValueError:
+        parts = {}
+    if parts.get("role_match") is not None:
+        out += (f'<div class="parts">Role {parts["role_match"]}/10 · Level {parts["level_match"]}/10 · '
+                f'CV {parts["profile_match"]}/10</div>')
+    return out
+
+
+def _is_heading(line: str) -> bool:
+    """'The impact you will have', 'What we look for:' — short, no sentence ending."""
+    return len(line) <= 70 and not line.endswith((".", ",", ";")) and len(line.split()) <= 10
+
+
+def _description_html(text) -> str:
+    """The posting, one line per paragraph / bullet / heading (as the fetchers store it),
+    turned into spaced paragraphs, bullet lists and small headings."""
+    if not has(text):
+        return '<div class="jdesc empty">No description in the feed. Click Open posting to read it.</div>'
+    blocks, bullets = [], []
+    lines = [line.strip() for line in str(text)[:12000].splitlines() if line.strip()]
+    # Some sites wrap each bullet's text in its own paragraph, leaving a lone "-"
+    # on one line and the text on the next: glue them back together.
+    merged = []
+    for line in lines:
+        if merged and merged[-1] in ("-", "•", "*"):
+            merged[-1] = "- " + line
+        else:
+            merged.append(line)
+    for line in merged:
+        if line in ("-", "•", "*"):
+            continue
+        if line.startswith(("- ", "• ", "* ")):
+            bullets.append(f"<li>{html.escape(line[2:].strip())}</li>")
+            continue
+        if bullets:
+            blocks.append(f"<ul>{''.join(bullets)}</ul>")
+            bullets = []
+        tag = "h5" if _is_heading(line) else "p"
+        blocks.append(f"<{tag}>{html.escape(line)}</{tag}>")
+    if bullets:
+        blocks.append(f"<ul>{''.join(bullets)}</ul>")
+    return f'<div class="jdesc">{"".join(blocks)}</div>'
+
+
+def detail_pane(job, prefix: str, next_key: str | None):
+    """Everything about one job. `next_key` is where Save/Dismiss jumps to (None = stay)."""
+    k = f"{prefix}_{job['key']}"
+    facts = [CATEGORIES.get(job["category"], job["category"]),
+             job["location"] if has(job["location"]) else "Location not given"]
+    if has(job["work_mode"]):
+        facts.append(WORK_MODES.get(job["work_mode"], job["work_mode"]))
+    if has(job["employment_type"]):
+        facts.append(job["employment_type"])
+    if has(job["date"]):
+        facts.append(f"posted {ago(job['date'])}")
+    if job["closed"]:
+        facts.append("⚠ closed")
+
+    head = (f'<div class="dhead">{logo_html(job["domain"], job["company"], big=True)}'
+            f'<div><div class="dcompany">{"⭐ " if job["starred"] else ""}{html.escape(job["company"])}</div>'
+            f'<div class="dtitle"><a href="{html.escape(job["url"])}" target="_blank">{html.escape(job["title"])}</a></div>'
+            f'<div class="dmeta">{html.escape(" · ".join(str(f) for f in facts if has(f)))}</div></div></div>')
+
+    score = job["fit_score"]
+    if pd.notna(score):
+        chips = "".join(f'<span class="chip">{html.escape(c)}</span>' for c in _chips(job))
+        head += (f'<div class="dfit"><span class="rscore big {score_level(score)}">{int(score)}</span>'
+                 f'<div><div class="dreason">{html.escape(clean_reason(job["fit_reason"]))}</div>'
+                 f'<div class="chips">{_ai_chips(job)}</div><div class="chips">{chips}</div></div></div>')
+    else:
+        head += '<div class="dfit muted">Not scored by the AI yet.</div>'
+    for label, field in (("Hidden by the AI rules", "hidden_reason"), ("Removed by the pre-filter", "filtered_reason")):
+        if has(job[field]):
+            head += f'<div class="dwarn">{label}: {html.escape(str(job[field]))}</div>'
+    st.markdown(head, unsafe_allow_html=True)
+
+    # ---- actions
+    title = f"{job['title']} · {job['company']}"
+    status = job["status"]
+    with st.container(horizontal=True, gap="small", key=f"actions_{prefix}"):
+        if status == "dismissed":
+            st.button("Restore", icon=":material/undo:", key=f"restore_{k}", on_click=_act, args=(prefix, job["key"], title, "new", None, None))
+        else:
+            st.button("Saved" if status == "saved" else "Save", icon=":material/bookmark:", key=f"save_{k}",
+                      type="primary", disabled=status != "new",
+                      on_click=_act, args=(prefix, job["key"], title, "saved", None, next_key))
+            st.button("Applied", icon=":material/check_circle:", key=f"applied_{k}",
+                      disabled=status in ("applied", "interview", "offer"),
+                      on_click=_act, args=(prefix, job["key"], title, "applied", None, next_key))
+            with st.popover("Dismiss", icon=":material/close:",
+                            help="Your reasons teach the AI scoring what you don't want."):
+                st.button("Just dismiss", key=f"dismiss_{k}", type="primary", width="stretch",
+                          on_click=_act, args=(prefix, job["key"], title, "dismissed", None, next_key))
+                st.caption("Or say why:")
+                for i, reason in enumerate(DISMISS_REASONS[:-1]):
+                    st.button(reason, key=f"why{i}_{k}", type="tertiary", width="stretch",
+                              on_click=_act, args=(prefix, job["key"], title, "dismissed", reason, next_key))
+        st.link_button("Open posting", job["url"], icon=":material/open_in_new:", key=f"open_{k}")
+
+    if status == "dismissed" and has(job["dismiss_reason"]):
+        st.caption(f"Dismissed: {job['dismiss_reason']}")
+
+    if status in PIPELINE_STATUSES:
+        pipeline_form(job, k)
+
+    st.markdown(_description_html(job["description"]), unsafe_allow_html=True)
+
+
+def pipeline_form(job, k: str):
+    """Status, next step, date, contact and notes of an application."""
+    form_key = f"pipe_{k}"
+    with st.form(form_key, border=True):
+        a, b, c = st.columns([1.2, 2, 1.2])
+        a.selectbox("Status", ALL_STATUSES, index=ALL_STATUSES.index(job["status"]),
+                    format_func=STATUS_LABELS.get, key=f"{form_key}_status")
+        b.text_input("Next step", value=job["next_step"] if has(job["next_step"]) else "",
+                     placeholder="e.g. Follow up with recruiter", key=f"{form_key}_next_step")
+        when = pd.to_datetime(job["next_step_date"], errors="coerce")
+        c.date_input("By", value=None if pd.isna(when) else when.date(), key=f"{form_key}_next_step_date")
+        d, e = st.columns([1, 2])
+        d.text_input("Contact", value=job["contact"] if has(job["contact"]) else "", key=f"{form_key}_contact")
+        e.text_input("Notes", value=job["notes"] if has(job["notes"]) else "", key=f"{form_key}_notes")
+        st.form_submit_button("Save application", on_click=_save_pipeline, args=(job["key"], form_key))
+
+
+# -------------------------------------------------------------- split view
+
+def split_view(view: pd.DataFrame, prefix: str, auto_advance: bool) -> None:
+    """`view` is already filtered and sorted. With `auto_advance`, Save and
+    Dismiss jump to the next job you haven't acted on (Triage)."""
+    keys = list(view["key"])
+    cur = st.session_state.get(f"{prefix}_cur")
+    if cur in keys:
+        idx = keys.index(cur)
+    else:  # first visit, or the job left the list (e.g. dismissed in Explore): keep the same position
+        idx = min(st.session_state.get(f"{prefix}_idx", 0), len(keys) - 1)
+        cur = keys[idx]
+        st.session_state[f"{prefix}_cur"] = cur
+    st.session_state[f"{prefix}_idx"] = idx
+
+    next_key = None
+    if auto_advance:
+        statuses = view["status"].tolist()
+        later = [keys[i] for i in range(idx + 1, len(keys)) if statuses[i] == "new"]
+        next_key = later[0] if later else None
+
+    left, right = st.columns([1, 1.9], gap="medium")
+    with left:
+        _job_list(view, prefix, idx)
+    with right:
+        with st.container(height=PANE_HEIGHT, key=f"pane_{prefix}", border=True):
+            detail_pane(view.iloc[idx], prefix, next_key)
+
+    # Keep the selected row visible in the list and show the new job's top.
+    # (The job key in the comment makes the script run again for each job.)
+    st.html(f"""<script>/* {cur} */ setTimeout(() => {{
+        const doc = window.parent.document.querySelector('.st-key-list_{prefix}') ? window.parent.document : document;
+        doc.querySelector('.st-key-list_{prefix} .jrow.sel')?.scrollIntoView({{block: 'nearest'}});
+        const pane = doc.querySelector('.st-key-pane_{prefix}');
+        if (pane) pane.scrollTop = 0;
+    }}, 80);</script>""", unsafe_allow_javascript=True)

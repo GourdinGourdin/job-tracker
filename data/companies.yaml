@@ -1,0 +1,109 @@
+# Seed list of companies to watch.
+#
+# This file is only the starting point. Stars and removals you make in the
+# dashboard are saved in the database and are NOT overwritten by this file.
+# New entries you add here are picked up on the next run.
+#
+# Fields:
+#   id          short unique name (lowercase, dashes)
+#   category    startup | scaleup | bigtech | corporate | fund
+#   ats         greenhouse | lever | lever_eu | ashby | workable | manual
+#   ats_id      the company's name inside that job system (checked 2026-12-01)
+#   careers_url the page you would open in a browser
+#   starred     true = always shown, with a star badge
+#   domain      the company website, used for its logo (editable in Settings)
+
+companies:
+  # ---------------------------------------------- French / European AI & tech
+  - {id: mistral-ai, name: Mistral AI, category: scaleup, ats: ashby, ats_id: mistral.ai, careers_url: "https://mistral.ai/careers", starred: true, domain: mistral.ai}
+  - {id: hugging-face, name: Hugging Face, category: scaleup, ats: workable, ats_id: huggingface, careers_url: "https://apply.workable.com/huggingface/", domain: huggingface.co}
+  - {id: h-company, name: H Company, category: startup, ats: ashby, ats_id: hcompany, careers_url: "https://jobs.ashbyhq.com/hcompany", domain: hcompany.ai}
+  - {id: dust, name: Dust, category: startup, ats: ashby, ats_id: dust, careers_url: "https://jobs.ashbyhq.com/dust", domain: dust.tt}
+  - {id: photoroom, name: Photoroom, category: startup, ats: ashby, ats_id: photoroom, careers_url: "https://jobs.ashbyhq.com/photoroom", domain: photoroom.com}
+  - {id: giskard, name: Giskard, category: startup, ats: workable, ats_id: giskard, careers_url: "https://apply.workable.com/giskard/", domain: giskard.ai}
+  - {id: nabla, name: Nabla, category: startup, ats: ashby, ats_id: nabla, careers_url: "https://jobs.ashbyhq.com/nabla", domain: nabla.com}
+  - {id: owkin, name: Owkin, category: startup, ats: ashby, ats_id: owkin, careers_url: "https://jobs.ashbyhq.com/owkin", domain: owkin.com}
+  - {id: alice-bob, name: Alice & Bob, category: startup, ats: lever, ats_id: alice-bob, careers_url: "https://jobs.lever.co/alice-bob", domain: alice-bob.com}
+  - {id: dataiku, name: Dataiku, category: scaleup, ats: greenhouse, ats_id: dataiku, careers_url: "https://www.dataiku.com/careers/", domain: dataiku.com}
+  - {id: pigment, name: Pigment, category: scaleup, ats: lever, ats_id: pigment, careers_url: "https://jobs.lever.co/pigment", domain: pigment.com}
+  - {id: alan, name: Alan, category: scaleup, ats: ashby, ats_id: alan, careers_url: "https://jobs.ashbyhq.com/alan", domain: alan.com}
+  - {id: qonto, name: Qonto, category: scaleup, ats: ashby, ats_id: qonto, careers_url: "https://jobs.ashbyhq.com/qonto", domain: qonto.com}
+  - {id: doctolib, name: Doctolib, category: scaleup, ats: ashby, ats_id: doctolib, careers_url: "https://jobs.ashbyhq.com/doctolib", domain: doctolib.fr}
+  - {id: pennylane, name: Pennylane, category: scaleup, ats: ashby, ats_id: pennylane, careers_url: "https://jobs.ashbyhq.com/pennylane", domain: pennylane.com}
+  - {id: contentsquare, name: Contentsquare, category: scaleup, ats: lever, ats_id: contentsquare, careers_url: "https://jobs.lever.co/contentsquare", domain: contentsquare.com}
+  - {id: mirakl, name: Mirakl, category: scaleup, ats: greenhouse, ats_id: mirakl, careers_url: "https://www.mirakl.com/careers", domain: mirakl.com}
+  - {id: back-market, name: Back Market, category: scaleup, ats: ashby, ats_id: backmarket, careers_url: "https://jobs.ashbyhq.com/backmarket", domain: backmarket.com}
+  - {id: ledger, name: Ledger, category: scaleup, ats: ashby, ats_id: ledger, careers_url: "https://jobs.ashbyhq.com/ledger", domain: ledger.com}
+  - {id: algolia, name: Algolia, category: scaleup, ats: greenhouse, ats_id: algolia, careers_url: "https://www.algolia.com/careers/", domain: algolia.com}
+  - {id: shift-technology, name: Shift Technology, category: scaleup, ats: greenhouse, ats_id: shifttechnology, careers_url: "https://www.shift-technology.com/careers", domain: shift-technology.com}
+  - {id: swile, name: Swile, category: scaleup, ats: lever, ats_id: swile, careers_url: "https://jobs.lever.co/swile", domain: swile.co}
+  - {id: malt, name: Malt, category: scaleup, ats: lever, ats_id: malt, careers_url: "https://jobs.lever.co/malt", domain: malt.com}
+  - {id: agicap, name: Agicap, category: scaleup, ats: lever, ats_id: agicap, careers_url: "https://jobs.lever.co/agicap", domain: agicap.com}
+  - {id: didomi, name: Didomi, category: startup, ats: lever, ats_id: didomi, careers_url: "https://jobs.lever.co/didomi", domain: didomi.io}
+  - {id: blablacar, name: BlaBlaCar, category: scaleup, ats: lever, ats_id: blablacar, careers_url: "https://jobs.lever.co/blablacar", domain: blablacar.com}
+  - {id: sorare, name: Sorare, category: scaleup, ats: ashby, ats_id: sorare, careers_url: "https://jobs.ashbyhq.com/sorare", domain: sorare.com}
+  - {id: ankorstore, name: Ankorstore, category: scaleup, ats: ashby, ats_id: ankorstore, careers_url: "https://jobs.ashbyhq.com/ankorstore", domain: ankorstore.com}
+  - {id: artefact, name: Artefact, category: scaleup, ats: greenhouse, ats_id: artefact, careers_url: "https://www.artefact.com/careers/", domain: artefact.com}
+  - {id: elevenlabs, name: ElevenLabs, category: scaleup, ats: ashby, ats_id: elevenlabs, careers_url: "https://jobs.ashbyhq.com/elevenlabs", domain: elevenlabs.io}
+  - {id: synthesia, name: Synthesia, category: scaleup, ats: ashby, ats_id: synthesia, careers_url: "https://jobs.ashbyhq.com/synthesia", domain: synthesia.io}
+  - {id: helsing, name: Helsing, category: scaleup, ats: greenhouse, ats_id: helsing, careers_url: "https://helsing.ai/careers", domain: helsing.ai}
+  - {id: legora, name: Legora, category: scaleup, ats: ashby, ats_id: legora, careers_url: "https://jobs.ashbyhq.com/legora", domain: legora.com}
+  - {id: lovable, name: Lovable, category: scaleup, ats: ashby, ats_id: lovable, careers_url: "https://jobs.ashbyhq.com/lovable", domain: lovable.dev}
+  - {id: kyutai, name: Kyutai, category: startup, ats: manual, careers_url: "https://kyutai.org/", domain: kyutai.org}
+  - {id: spendesk, name: Spendesk, category: scaleup, ats: manual, careers_url: "https://www.spendesk.com/en/careers/", domain: spendesk.com}
+  - {id: payfit, name: PayFit, category: scaleup, ats: manual, careers_url: "https://payfit.com/careers/", domain: payfit.com}
+  - {id: zama, name: Zama, category: startup, ats: manual, careers_url: "https://www.zama.ai/", domain: zama.ai}
+
+  # ------------------------------------------- US AI companies (EU offices)
+  - {id: anthropic, name: Anthropic, category: scaleup, ats: greenhouse, ats_id: anthropic, careers_url: "https://www.anthropic.com/careers", domain: anthropic.com}
+  - {id: openai, name: OpenAI, category: scaleup, ats: ashby, ats_id: openai, careers_url: "https://openai.com/careers", domain: openai.com}
+  - {id: scale-ai, name: Scale AI, category: scaleup, ats: greenhouse, ats_id: scaleai, careers_url: "https://scale.com/careers", domain: scale.com}
+  - {id: databricks, name: Databricks, category: scaleup, ats: greenhouse, ats_id: databricks, careers_url: "https://www.databricks.com/company/careers", domain: databricks.com}
+  - {id: cohere, name: Cohere, category: scaleup, ats: ashby, ats_id: cohere, careers_url: "https://jobs.ashbyhq.com/cohere", domain: cohere.com}
+  - {id: perplexity, name: Perplexity, category: scaleup, ats: ashby, ats_id: perplexity, careers_url: "https://jobs.ashbyhq.com/perplexity", domain: perplexity.ai}
+  - {id: harvey, name: Harvey, category: scaleup, ats: ashby, ats_id: harvey, careers_url: "https://jobs.ashbyhq.com/harvey", domain: harvey.ai}
+  - {id: glean, name: Glean, category: scaleup, ats: greenhouse, ats_id: gleanwork, careers_url: "https://www.glean.com/careers", domain: glean.com}
+  - {id: writer, name: Writer, category: scaleup, ats: ashby, ats_id: writer, careers_url: "https://jobs.ashbyhq.com/writer", domain: writer.com}
+  - {id: sierra, name: Sierra, category: scaleup, ats: ashby, ats_id: sierra, careers_url: "https://jobs.ashbyhq.com/sierra", domain: sierra.ai}
+  - {id: decagon, name: Decagon, category: scaleup, ats: ashby, ats_id: decagon, careers_url: "https://jobs.ashbyhq.com/decagon", domain: decagon.ai}
+  - {id: fluidstack, name: Fluidstack, category: scaleup, ats: ashby, ats_id: fluidstack, careers_url: "https://jobs.ashbyhq.com/fluidstack", domain: fluidstack.io}
+  - {id: poolside, name: Poolside, category: startup, ats: ashby, ats_id: poolside, careers_url: "https://jobs.ashbyhq.com/poolside", domain: poolside.ai}
+  - {id: linear, name: Linear, category: scaleup, ats: ashby, ats_id: linear, careers_url: "https://jobs.ashbyhq.com/linear", domain: linear.app}
+  - {id: notion, name: Notion, category: scaleup, ats: ashby, ats_id: notion, careers_url: "https://jobs.ashbyhq.com/notion", domain: notion.so}
+  - {id: stripe, name: Stripe, category: scaleup, ats: greenhouse, ats_id: stripe, careers_url: "https://stripe.com/jobs", domain: stripe.com}
+  - {id: wiz, name: Wiz, category: scaleup, ats: greenhouse, ats_id: wizinc, careers_url: "https://www.wiz.io/careers", domain: wiz.io}
+  - {id: cursor, name: Cursor (Anysphere), category: scaleup, ats: manual, careers_url: "https://cursor.com/careers", domain: cursor.com}
+  - {id: revolut, name: Revolut, category: scaleup, ats: manual, careers_url: "https://www.revolut.com/careers/", domain: revolut.com}
+
+  # ------------------------------------------------------------------ Big tech
+  - {id: palantir, name: Palantir, category: bigtech, ats: lever, ats_id: palantir, careers_url: "https://www.palantir.com/careers/", domain: palantir.com}
+  - {id: snowflake, name: Snowflake, category: bigtech, ats: ashby, ats_id: snowflake, careers_url: "https://careers.snowflake.com/", domain: snowflake.com}
+  - {id: datadog, name: Datadog, category: bigtech, ats: greenhouse, ats_id: datadog, careers_url: "https://careers.datadoghq.com/", domain: datadoghq.com}
+  - {id: figma, name: Figma, category: bigtech, ats: greenhouse, ats_id: figma, careers_url: "https://www.figma.com/careers/", domain: figma.com}
+  # Custom career sites: automatic fetchers come in milestone 4.
+  - {id: amazon, name: Amazon / AWS, category: bigtech, ats: manual, careers_url: "https://www.amazon.jobs/en/", domain: amazon.com}
+  - {id: microsoft, name: Microsoft, category: bigtech, ats: manual, careers_url: "https://careers.microsoft.com/", domain: microsoft.com}
+  - {id: google, name: Google, category: bigtech, ats: manual, careers_url: "https://www.google.com/about/careers/applications/jobs/results", domain: google.com}
+  - {id: meta, name: Meta, category: bigtech, ats: manual, careers_url: "https://www.metacareers.com/jobs", domain: meta.com}
+  - {id: apple, name: Apple, category: bigtech, ats: manual, careers_url: "https://jobs.apple.com/en-us/search", domain: apple.com}
+  - {id: nvidia, name: NVIDIA, category: bigtech, ats: manual, careers_url: "https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite", domain: nvidia.com}
+  - {id: salesforce, name: Salesforce, category: bigtech, ats: manual, careers_url: "https://careers.salesforce.com/en/jobs/", domain: salesforce.com}
+  - {id: ibm, name: IBM, category: bigtech, ats: manual, careers_url: "https://www.ibm.com/careers", domain: ibm.com}
+
+  # ---------------------------------------- Corporates with AI / data teams
+  - {id: ardian, name: Ardian, category: corporate, ats: manual, careers_url: "https://www.ardian.com/join-us", domain: ardian.com}
+  - {id: vinci, name: Vinci, category: corporate, ats: manual, careers_url: "https://jobs.vinci.com/en", domain: vinci.com}
+  - {id: lvmh, name: LVMH, category: corporate, ats: manual, careers_url: "https://www.lvmh.com/join-us", domain: lvmh.com}
+  - {id: loreal, name: L'Oréal, category: corporate, ats: manual, careers_url: "https://careers.loreal.com/en_US/jobs", domain: loreal.com}
+  - {id: bnp-paribas, name: BNP Paribas, category: corporate, ats: manual, careers_url: "https://group.bnpparibas/en/careers", domain: bnpparibas.com}
+  - {id: axa, name: AXA, category: corporate, ats: manual, careers_url: "https://www.axa.com/en/careers", domain: axa.com}
+  - {id: totalenergies, name: TotalEnergies, category: corporate, ats: manual, careers_url: "https://jobs.totalenergies.com/en_US/careers", domain: totalenergies.com}
+  - {id: schneider-electric, name: Schneider Electric, category: corporate, ats: manual, careers_url: "https://www.se.com/ww/en/about-us/careers/overview.jsp", domain: se.com}
+  - {id: orange, name: Orange, category: corporate, ats: manual, careers_url: "https://orange.jobs/", domain: orange.com}
+  - {id: capgemini-invent, name: Capgemini Invent, category: corporate, ats: manual, careers_url: "https://www.capgemini.com/fr-fr/carrieres/", domain: capgemini.com}
+  - {id: bcg-x, name: BCG X, category: corporate, ats: manual, careers_url: "https://careers.bcg.com/", domain: bcg.com}
+  - {id: quantumblack, name: QuantumBlack (McKinsey), category: corporate, ats: manual, careers_url: "https://www.mckinsey.com/careers", domain: mckinsey.com}
+
+  # ------------------------------------------------------- Funds (AI / tech)
+  - {id: partech, name: Partech, category: fund, ats: manual, careers_url: "https://www.partechpartners.com/", domain: partechpartners.com}
+  - {id: eurazeo, name: Eurazeo, category: fund, ats: manual, careers_url: "https://www.eurazeo.com/en", domain: eurazeo.com}

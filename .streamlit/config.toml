@@ -1,0 +1,27 @@
+# Look of the dashboard: light cream paper, warm terracotta accent, the Mac's
+# own font (no request to Google Fonts). The dark version is in git history /
+# README if you want it back.
+
+[theme]
+base = "light"
+primaryColor = "#B5562B"
+backgroundColor = "#FAF6EE"
+secondaryBackgroundColor = "#F1EADB"
+textColor = "#2B2620"
+borderColor = "#E3D9C6"
+baseRadius = "0.5rem"
+font = "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif"
+headingFont = "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif"
+codeFont = "'SF Mono', Menlo, monospace"
+baseFontSize = 14
+showWidgetBorder = true
+
+[client]
+toolbarMode = "minimal"
+
+# Privacy: only this Mac can open the dashboard, and Streamlit sends no usage stats.
+[server]
+address = "localhost"
+
+[browser]
+gatherUsageStats = false

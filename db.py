@@ -1,0 +1,448 @@
+"""All database access lives in this one file.
+
+The database is a single SQLite file (tracker.db). Keeping every SQL query
+here means that moving to a cloud database later (e.g. Supabase Postgres)
+only requires changing this file.
+"""
+
+import hashlib
+import os
+import json
+import sqlite3
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pandas as pd
+
+from models import Company, Job
+
+DB_PATH = Path(os.environ.get("JOB_TRACKER_DB", Path(__file__).parent / "tracker.db"))
+
+# A job that is missing from its company's feed this many runs in a row is "closed".
+MISSED_RUNS_BEFORE_CLOSED = 2
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS companies (
+    id                TEXT PRIMARY KEY,
+    name              TEXT NOT NULL,
+    category          TEXT NOT NULL,
+    ats               TEXT NOT NULL,
+    ats_id            TEXT,
+    careers_url       TEXT NOT NULL,
+    starred           INTEGER NOT NULL DEFAULT 0,
+    active            INTEGER NOT NULL DEFAULT 1,
+    last_fetch_at     TEXT,
+    last_fetch_ok     INTEGER,
+    last_error        TEXT,
+    fail_streak       INTEGER NOT NULL DEFAULT 0,
+    last_manual_check TEXT
+);
+
+CREATE TABLE IF NOT EXISTS jobs (
+    key              TEXT PRIMARY KEY,          -- company_id + ':' + ats_job_id
+    company_id       TEXT NOT NULL REFERENCES companies(id),
+    ats_job_id       TEXT NOT NULL,
+    title            TEXT NOT NULL,
+    location         TEXT,
+    remote           TEXT,
+    department       TEXT,
+    employment_type  TEXT,
+    url              TEXT NOT NULL,
+    description      TEXT,
+    description_hash TEXT,
+    posted_at        TEXT,
+    first_seen       TEXT NOT NULL,
+    last_seen        TEXT NOT NULL,
+    missed_runs      INTEGER NOT NULL DEFAULT 0,
+    closed           INTEGER NOT NULL DEFAULT 0,
+    filtered_reason  TEXT,                      -- set by the cheap pre-filter
+    -- AI scoring (milestone 3)
+    fit_score        INTEGER,
+    fit_reason       TEXT,
+    role_family      TEXT,
+    contract_type    TEXT,
+    years_required   INTEGER,
+    hidden_reason    TEXT,
+    -- Your application pipeline
+    status           TEXT NOT NULL DEFAULT 'new',
+    status_updated_at TEXT,
+    applied_at       TEXT,
+    contact          TEXT,
+    notes            TEXT,
+    next_step        TEXT,
+    next_step_date   TEXT,
+    dismiss_reason   TEXT
+);
+
+CREATE TABLE IF NOT EXISTS runs (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    started_at       TEXT NOT NULL,
+    finished_at      TEXT,
+    companies_ok     INTEGER DEFAULT 0,
+    companies_failed INTEGER DEFAULT 0,
+    jobs_seen        INTEGER DEFAULT 0,
+    jobs_new         INTEGER DEFAULT 0,
+    jobs_closed      INTEGER DEFAULT 0,
+    log              TEXT
+);
+"""
+
+
+def now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def connect() -> sqlite3.Connection:
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+# Columns added after the first version. init_db() adds them to an existing
+# database file, so you never have to delete tracker.db when the tool grows.
+EXTRA_COLUMNS = {
+    "jobs": {
+        "start_date_hint": "TEXT",
+        "language": "TEXT",
+        "scored_at": "TEXT",
+        "score_model": "TEXT",
+        "seen_at": "TEXT",           # set aside from Triage as low-score (db.seed_seen)
+        "score_parts": "TEXT",       # JSON: the model's role/level/profile ratings (0-10)
+        "matches": "TEXT",           # JSON list: short reasons it fits
+        "concerns": "TEXT",          # JSON list: short concerns
+    },
+    "companies": {
+        "domain": "TEXT",            # e.g. mistral.ai, used for the logo
+    },
+    "runs": {
+        "jobs_scored": "INTEGER DEFAULT 0",
+        "tokens_used": "INTEGER DEFAULT 0",
+    },
+}
+
+
+def init_db() -> None:
+    with connect() as conn:
+        conn.executescript(SCHEMA)
+        for table, columns in EXTRA_COLUMNS.items():
+            existing = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
+            for name, sql_type in columns.items():
+                if name not in existing:
+                    conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {sql_type}")
+
+
+# ---------------------------------------------------------------- companies
+
+def sync_companies(companies: list[Company]) -> None:
+    """Load the seed list (companies.yaml) into the database.
+
+    New companies are added. For existing ones we update the technical fields
+    (name, job system, URL) but keep what you changed in the dashboard
+    (starred, active, and the domain once set).
+    """
+    with connect() as conn:
+        for c in companies:
+            conn.execute(
+                """
+                INSERT INTO companies (id, name, category, ats, ats_id, careers_url, starred, domain)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                    name = excluded.name, category = excluded.category, ats = excluded.ats,
+                    ats_id = excluded.ats_id, careers_url = excluded.careers_url,
+                    domain = COALESCE(companies.domain, excluded.domain)  -- your edit wins
+                """,
+                (c.id, c.name, c.category, c.ats, c.ats_id, c.careers_url, int(c.starred), c.domain),
+            )
+
+
+def add_company(c: Company) -> None:
+    sync_companies([c])
+
+
+def active_companies() -> list[sqlite3.Row]:
+    with connect() as conn:
+        return conn.execute("SELECT * FROM companies WHERE active = 1 ORDER BY name").fetchall()
+
+
+def companies_dataframe() -> pd.DataFrame:
+    with connect() as conn:
+        return pd.read_sql_query(
+            """
+            SELECT c.*,
+                   (SELECT COUNT(*) FROM jobs j WHERE j.company_id = c.id AND j.closed = 0) AS open_jobs
+            FROM companies c ORDER BY c.name
+            """,
+            conn,
+        )
+
+
+def update_company_domain(company_id: str, domain: str | None) -> None:
+    with connect() as conn:
+        conn.execute("UPDATE companies SET domain = ? WHERE id = ?", (domain or None, company_id))
+
+
+def seed_seen(min_score: int = 55, before: str = "2026-12-03") -> int:
+    """Jobs that scored below `min_score` leave the Triage queue (still in Explore).
+    Opening a job never counts: only Save, Applied and Dismiss do.
+    Run it again once a rescore finishes (uv run python -c "import db; print(db.seed_seen())")."""
+    with connect() as conn:
+        return conn.execute(
+            "UPDATE jobs SET seen_at = ? WHERE seen_at IS NULL AND fit_score < ? AND first_seen < ?",
+            (now(), min_score, before),
+        ).rowcount
+
+
+def update_company_flags(company_id: str, starred: bool, active: bool) -> None:
+    with connect() as conn:
+        conn.execute(
+            "UPDATE companies SET starred = ?, active = ? WHERE id = ?",
+            (int(starred), int(active), company_id),
+        )
+
+
+def mark_manual_check(company_id: str) -> None:
+    with connect() as conn:
+        conn.execute("UPDATE companies SET last_manual_check = ? WHERE id = ?", (now(), company_id))
+
+
+def record_fetch_result(company_id: str, ok: bool, error: str | None = None) -> None:
+    with connect() as conn:
+        if ok:
+            conn.execute(
+                "UPDATE companies SET last_fetch_at = ?, last_fetch_ok = 1, last_error = NULL, fail_streak = 0 WHERE id = ?",
+                (now(), company_id),
+            )
+        else:
+            conn.execute(
+                "UPDATE companies SET last_fetch_at = ?, last_fetch_ok = 0, last_error = ?, fail_streak = fail_streak + 1 WHERE id = ?",
+                (now(), (error or "")[:500], company_id),
+            )
+
+
+# --------------------------------------------------------------------- jobs
+
+def _hash(text: str) -> str:
+    return hashlib.sha1(text.encode()).hexdigest()
+
+
+def save_fetched_jobs(company_id: str, fetched: list[tuple[Job, str | None]]) -> tuple[int, int]:
+    """Store the jobs one company currently lists.
+
+    `fetched` is a list of (job, filtered_reason) pairs.
+    Returns (number of new jobs, number of jobs that just closed).
+    """
+    ts = now()
+    new_count = 0
+    seen_keys = set()
+    with connect() as conn:
+        for job, filtered_reason in fetched:
+            key = f"{company_id}:{job.ats_job_id}"
+            seen_keys.add(key)
+            existing = conn.execute(
+                "SELECT description, description_hash FROM jobs WHERE key = ?", (key,)
+            ).fetchone()
+            description = job.description
+            if not description and existing is not None and existing["description"]:
+                # Some feeds (Workable) have no description in the list. We fetched
+                # it separately for scoring: keep it instead of erasing it.
+                description = existing["description"]
+            desc_hash = _hash(description)
+            values = (
+                job.title, job.location, job.remote, job.department, job.employment_type,
+                job.url, description, desc_hash,
+                job.posted_at.isoformat() if job.posted_at else None, ts, filtered_reason,
+            )
+            if existing is None:
+                conn.execute(
+                    """
+                    INSERT INTO jobs (title, location, remote, department, employment_type, url,
+                                      description, description_hash, posted_at, last_seen,
+                                      filtered_reason, key, company_id, ats_job_id, first_seen)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    values + (key, company_id, job.ats_job_id, ts),
+                )
+                new_count += 1
+            else:
+                # If the description changed, clear the old AI score so it gets rescored.
+                rescore = existing["description_hash"] != desc_hash
+                conn.execute(
+                    f"""
+                    UPDATE jobs SET title = ?, location = ?, remote = ?, department = ?,
+                        employment_type = ?, url = ?, description = ?, description_hash = ?,
+                        posted_at = ?, last_seen = ?, filtered_reason = ?,
+                        missed_runs = 0, closed = 0
+                        {", fit_score = NULL, hidden_reason = NULL" if rescore else ""}
+                    WHERE key = ?
+                    """,
+                    values + (key,),
+                )
+
+        # Jobs we know about that were not in today's feed.
+        closed_count = 0
+        rows = conn.execute(
+            "SELECT key, missed_runs FROM jobs WHERE company_id = ? AND closed = 0", (company_id,)
+        ).fetchall()
+        for row in rows:
+            if row["key"] in seen_keys:
+                continue
+            missed = row["missed_runs"] + 1
+            closed = int(missed >= MISSED_RUNS_BEFORE_CLOSED)
+            closed_count += closed
+            conn.execute(
+                "UPDATE jobs SET missed_runs = ?, closed = ? WHERE key = ?",
+                (missed, closed, row["key"]),
+            )
+    return new_count, closed_count
+
+
+def jobs_dataframe(include_closed: bool = False) -> pd.DataFrame:
+    query = """
+        SELECT j.*, c.name AS company, c.category, c.starred, c.domain
+        FROM jobs j JOIN companies c ON c.id = j.company_id
+        WHERE c.active = 1
+    """
+    if not include_closed:
+        query += " AND j.closed = 0"
+    with connect() as conn:
+        return pd.read_sql_query(query, conn)
+
+
+def set_status(key: str, status: str, dismiss_reason: str | None = None) -> None:
+    with connect() as conn:
+        conn.execute(
+            """
+            UPDATE jobs SET status = ?, status_updated_at = ?,
+                dismiss_reason = COALESCE(?, dismiss_reason),
+                applied_at = CASE WHEN ? = 'applied' AND applied_at IS NULL THEN ? ELSE applied_at END
+            WHERE key = ?
+            """,
+            (status, now(), dismiss_reason, status, now()[:10], key),
+        )
+
+
+APPLICATION_FIELDS = ("status", "applied_at", "contact", "notes", "next_step", "next_step_date")
+
+
+def update_application(key: str, fields: dict) -> None:
+    fields = {k: v for k, v in fields.items() if k in APPLICATION_FIELDS}
+    if not fields:
+        return
+    with connect() as conn:
+        old = conn.execute("SELECT status FROM jobs WHERE key = ?", (key,)).fetchone()
+        if old and fields.get("status", old["status"]) != old["status"]:
+            set_status(key, fields["status"])  # also stamps the date and applied_at
+        fields.pop("status", None)
+        if fields:
+            assignments = ", ".join(f"{k} = ?" for k in fields)
+            conn.execute(f"UPDATE jobs SET {assignments} WHERE key = ?", (*fields.values(), key))
+
+
+# ------------------------------------------------------------------ scoring
+
+def jobs_to_score() -> list[sqlite3.Row]:
+    """Open jobs that passed the pre-filter and have no AI score yet."""
+    with connect() as conn:
+        return conn.execute(
+            """
+            SELECT j.key, j.ats_job_id, j.title, j.location, j.remote, j.department,
+                   j.employment_type, j.description, j.posted_at, j.url,
+                   c.id AS company_id, c.name AS company, c.category, c.starred, c.ats, c.ats_id
+            FROM jobs j JOIN companies c ON c.id = j.company_id
+            WHERE c.active = 1 AND j.closed = 0 AND j.filtered_reason IS NULL
+              AND j.fit_score IS NULL AND j.status != 'dismissed'
+            """
+        ).fetchall()
+
+
+def count_scoring_progress() -> dict:
+    with connect() as conn:
+        row = conn.execute(
+            """
+            SELECT SUM(fit_score IS NOT NULL) AS scored,
+                   SUM(fit_score IS NULL AND status != 'dismissed') AS pending,
+                   SUM(hidden_reason IS NOT NULL) AS hidden
+            FROM jobs j JOIN companies c ON c.id = j.company_id
+            WHERE c.active = 1 AND j.closed = 0 AND j.filtered_reason IS NULL
+            """
+        ).fetchone()
+        return {k: row[k] or 0 for k in ("scored", "pending", "hidden")}
+
+
+def save_description(key: str, description: str) -> None:
+    with connect() as conn:
+        conn.execute(
+            "UPDATE jobs SET description = ?, description_hash = ? WHERE key = ?",
+            (description, _hash(description), key),
+        )
+
+
+def save_score(key: str, score: dict, hidden_reason: str | None, model: str) -> None:
+    with connect() as conn:
+        conn.execute(
+            """
+            UPDATE jobs SET fit_score = ?, fit_reason = ?, role_family = ?, contract_type = ?,
+                years_required = ?, start_date_hint = ?, language = ?, hidden_reason = ?,
+                scored_at = ?, score_model = ?, score_parts = ?, matches = ?, concerns = ?
+            WHERE key = ?
+            """,
+            (score["fit_score"], score["reason"], score["role_family"], score["contract_type"],
+             score["years_required"], score["start_date_hint"], score["language"],
+             hidden_reason, now(), model,
+             json.dumps({k: score.get(k) for k in ("role_match", "level_match", "profile_match")}),
+             json.dumps(score.get("matches") or []), json.dumps(score.get("concerns") or []), key),
+        )
+
+
+def clear_scores() -> None:
+    """Forget every AI score so all open jobs are scored again (e.g. after editing your brief)."""
+    with connect() as conn:
+        conn.execute("UPDATE jobs SET fit_score = NULL, hidden_reason = NULL WHERE closed = 0")
+
+
+def recent_dismissals(limit: int = 20) -> list[sqlite3.Row]:
+    with connect() as conn:
+        return conn.execute(
+            """
+            SELECT j.title, c.name AS company, j.dismiss_reason
+            FROM jobs j JOIN companies c ON c.id = j.company_id
+            WHERE j.status = 'dismissed' AND j.dismiss_reason IS NOT NULL
+            ORDER BY j.status_updated_at DESC LIMIT ?
+            """,
+            (limit,),
+        ).fetchall()
+
+
+def add_scoring_stats(run_id: int, jobs_scored: int, tokens_used: int) -> None:
+    with connect() as conn:
+        conn.execute(
+            "UPDATE runs SET jobs_scored = ?, tokens_used = ? WHERE id = ?",
+            (jobs_scored, tokens_used, run_id),
+        )
+
+
+# --------------------------------------------------------------------- runs
+
+def start_run() -> int:
+    with connect() as conn:
+        return conn.execute("INSERT INTO runs (started_at) VALUES (?)", (now(),)).lastrowid
+
+
+def finish_run(run_id: int, stats: dict, log_lines: list[str]) -> None:
+    with connect() as conn:
+        conn.execute(
+            """
+            UPDATE runs SET finished_at = ?, companies_ok = ?, companies_failed = ?,
+                jobs_seen = ?, jobs_new = ?, jobs_closed = ?, log = ?
+            WHERE id = ?
+            """,
+            (now(), stats["companies_ok"], stats["companies_failed"], stats["jobs_seen"],
+             stats["jobs_new"], stats["jobs_closed"], "\n".join(log_lines), run_id),
+        )
+
+
+def runs_dataframe(limit: int = 20) -> pd.DataFrame:
+    with connect() as conn:
+        return pd.read_sql_query(
+            "SELECT * FROM runs ORDER BY id DESC LIMIT ?", conn, params=(limit,)
+        )

@@ -1,0 +1,65 @@
+# Job Tracker
+
+Finds new AI / tech / data job postings at the companies you watch, and tracks your applications.
+Full design: [../.plans/job-tracker-spec.md](../.plans/job-tracker-spec.md)
+
+## Everyday use
+
+Open a terminal in this folder (`job-tracker`), then:
+
+1. Jobs are fetched and scored automatically **every morning at 07:30** (LaunchAgent
+   `com.jobtracker.daily`, log in `logs/daily.log`). If the Mac is asleep then, it runs when it wakes.
+   Run it now by hand with `launchctl kickstart gui/$(id -u)/com.jobtracker.daily`, or fetch directly (about 1 minute):
+
+   ```bash
+   uv run python run_daily.py
+   ```
+
+2. Open the dashboard. It runs all the time in the background (a macOS LaunchAgent,
+   `~/Library/LaunchAgents/com.jobtracker.dashboard.plist`): it starts when you log in and
+   restarts itself if it stops. Just open http://localhost:8501.
+
+   - After changing the code:  `launchctl kickstart -k gui/$(id -u)/com.jobtracker.dashboard`
+   - To turn it off for good:  `launchctl bootout gui/$(id -u)/com.jobtracker.dashboard`, then delete the plist
+   - Its log: `logs/dashboard.log`
+
+   Without the background service, start it by hand (first start takes about 30 seconds):
+
+   ```bash
+   uv run streamlit run app.py
+   ```
+
+   Then go to http://localhost:8501. You can also click **Run now** in the Settings tab instead of step 1.
+
+### The four tabs
+
+- **Triage**: jobs you haven't opened yet, best fit first. Click one, then Save or Dismiss (with an optional reason, which teaches the AI scoring) and the next one opens.
+- **Pipeline**: your saved and applied jobs as a board (Saved → Applied → Interview). → moves a card on.
+- **Explore**: every job, with filters.
+- **Settings**: your CV and brief, scoring, the company list (with each company's website for its logo).
+
+## Files
+
+| File | What it does |
+|---|---|
+| `app.py` | The dashboard: header, tabs, Triage and Settings |
+| `ui_split.py` | The job list + detail pane used by Triage, Explore and Pipeline |
+| `ui_jobs.py` | Explore: filters |
+| `ui_pipeline.py` | Pipeline board |
+| `ui_common.py` | Shared helpers and styles |
+| `scoring.py` | AI fit score with a local model (Ollama) |
+| `refilter.py` | Re-applies the title/location rules after you change `prefilter.py` |
+| `run_daily.py` | Fetches every company's jobs and saves them |
+| `fetchers/` | One file per job system (Greenhouse, Lever, Ashby, Workable) |
+| `prefilter.py` | Cheap rules: senior titles, work-study, outside Europe (unless VIE/graduate), posted over a month ago, requires a language other than French/English |
+| `db.py` | Every database query (SQLite file `tracker.db`) |
+| `models.py` | The shape of a Job and a Company |
+| `data/companies.yaml` | Seed list of companies. Add new ones here or in the dashboard |
+| `data/profile/` | Your CV and brief (private, not shared anywhere) |
+
+## Status
+
+- [x] Milestone 1–2: database, 4 job systems, 83 companies (55 automatic + 28 manual), dashboard
+- [x] Milestone 3 (code): AI fit score with Mistral (`scoring.py`). Needs `MISTRAL_API_KEY` in `.env`, an active Mistral plan, and your brief/CV. Test with `uv run python scoring.py --limit 20`
+- [ ] Milestone 4: big tech (Amazon, Microsoft, Google…) and Workday corporates
+- [ ] Milestone 5–8: learning from dismissals, daily schedule, company discovery, full guide
