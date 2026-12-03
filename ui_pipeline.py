@@ -38,6 +38,24 @@ def _deadline_html(job) -> str:
     return f'<div class="pc-next{" overdue" if overdue else ""}">{text}</div>'
 
 
+def _contact_html(job) -> str:
+    """'Contact: Marie Dupont, Product lead (HEC alumni)' and 'Follow up by 12 Jan',
+    in red once that date has passed."""
+    parts = []
+    name, role, how = (job.get(f) for f in ("contact", "contact_role", "contact_how"))
+    if has(name) or has(role):
+        who = ", ".join(str(x) for x in (name, role) if has(x))
+        if has(how):
+            who += f" ({how})"
+        parts.append(f'<div class="pc-contact">👤 {html.escape(who)}</div>')
+    when = pd.to_datetime(job.get("follow_up_date"), errors="coerce")
+    if pd.notna(when):
+        overdue = when.date() < date.today()
+        text = f"Follow-up overdue: {when:%d %b}" if overdue else f"Follow up by {when:%d %b}"
+        parts.append(f'<div class="pc-next{" overdue" if overdue else ""}">{text}</div>')
+    return "".join(parts)
+
+
 def by_urgency(group: pd.DataFrame) -> pd.DataFrame:
     """Nearest application deadline first; cards with no deadline after them,
     most recently moved first."""
@@ -46,6 +64,73 @@ def by_urgency(group: pd.DataFrame) -> pd.DataFrame:
             .sort_values(["_deadline", "status_updated_at"], ascending=[True, False], na_position="last")
             .drop(columns="_deadline"))
 
+
+# ------------------------------------------------------------------ funnel
+
+FUNNEL = ["saved", "applied", "interview", "offer"]
+
+
+def _reached(apps: pd.DataFrame) -> dict[str, pd.Series]:
+    """Which applications got at least as far as each stage. A rejected job
+    counts as applied when it has an application date."""
+    status = apps["status"]
+    applied = status.isin(["applied", "interview", "offer"]) | ((status == "rejected") & apps["applied_at"].notna())
+    return {"saved": pd.Series(True, index=apps.index), "applied": applied,
+            "interview": status.isin(["interview", "offer"]), "offer": status == "offer"}
+
+
+def funnel_counts(apps: pd.DataFrame) -> dict[str, int]:
+    """How many applications reached each stage: saved → applied → interview → offer."""
+    return {stage: int(hit.sum()) for stage, hit in _reached(apps).items()}
+
+
+def conversion(counts: dict[str, int]) -> dict[str, int | None]:
+    """Each stage as a % of the stage before it (None when the one before is empty)."""
+    return {stage: (round(100 * counts[stage] / counts[prev]) if counts[prev] else None)
+            for prev, stage in zip(FUNNEL, FUNNEL[1:])}
+
+
+def _rate(value) -> str:
+    return "–" if value is None else f"{value}%"
+
+
+def funnel_html(apps: pd.DataFrame) -> str:
+    if apps.empty:
+        return '<div class="funnel">Your funnel appears here once you save a job.</div>'
+    counts, rates = funnel_counts(apps), conversion(funnel_counts(apps))
+    parts = []
+    for stage in FUNNEL:
+        if stage in rates:
+            parts.append(f'<span class="frate">→ {_rate(rates[stage])} →</span>')
+        parts.append(f'<span class="fstage"><b>{counts[stage]}</b><span>{STATUS_LABELS[stage].lower()}</span></span>')
+    return f'<div class="funnel">{"".join(parts)}</div>'
+
+
+def funnel_by_family_html(apps: pd.DataFrame) -> str:
+    """One row per role family: counts, with the rate from the stage before."""
+    head = "".join(f"<th>{STATUS_LABELS[s]}</th>" for s in FUNNEL)
+    rows = []
+    families = apps["role_label"].fillna("Not scored")
+    for family in sorted(families.unique()):
+        group = apps[families == family]
+        counts, rates = funnel_counts(group), conversion(funnel_counts(group))
+        cells = "".join(f"<td>{counts[s]}" + (f' <span class="frate">({_rate(rates[s])})</span>' if s in rates else "")
+                        + "</td>" for s in FUNNEL)
+        rows.append(f"<tr><td>{html.escape(str(family))}</td>{cells}</tr>")
+    return f'<table class="funnel-table"><tr><th>Role family</th>{head}</tr>{"".join(rows)}</table>'
+
+
+def _funnel(apps: pd.DataFrame):
+    with st.container(horizontal=True, vertical_alignment="center", gap="small"):
+        st.markdown(funnel_html(apps), unsafe_allow_html=True)
+        st.space("stretch")
+        by_family = st.toggle("By role family", key="funnel_by_family",
+                              help="Which kinds of roles get answers")
+    if by_family:
+        st.markdown(funnel_by_family_html(apps), unsafe_allow_html=True)
+
+
+# ------------------------------------------------------------------- cards
 
 def _card(job):
     k = job["key"]
@@ -67,6 +152,9 @@ def _card(job):
         due = "" if pd.isna(when) else f' · {when:%d %b}'
         step = html.escape(job["next_step"]) if has(job["next_step"]) else "Next step"
         lines.append(f'<div class="pc-next{" overdue" if overdue else ""}">→ {step}{due}</div>')
+    contact = _contact_html(job)
+    if contact:
+        lines.append(contact)
 
     selected = st.session_state.get("pl_cur") == k
     with st.container(border=True, key=f"pcard_{k}"):
@@ -84,9 +172,10 @@ def _card(job):
 def render_pipeline_tab(all_jobs: pd.DataFrame):
     apps = merge_groups(all_jobs[all_jobs["status"].isin(BOARD + FOLDED)])  # a job in several cities: one card
     if apps.empty:
-        st.info("No applications yet. In Triage or Explore, click **Save** or **Applied** on a job to add it here.")
+        st.info("No applications yet. In Triage or Explore, click **Save** or **Applied** on a job to add it here. Your funnel (saved → applied → interview → offer) will show here too.")
         return
     apps = apps.sort_values("status_updated_at", ascending=False)
+    _funnel(apps)
 
     columns = st.columns(len(BOARD), gap="small")
     for col, status in zip(columns, BOARD):

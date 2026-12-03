@@ -141,6 +141,10 @@ EXTRA_COLUMNS = {
         "concerns": "TEXT",          # JSON list: short concerns
         "start_month": "TEXT",       # "YYYY-MM", "asap" or "unknown", from the posting
         "apply_by": "TEXT",          # YYYY-MM-DD application deadline, from the posting
+        # Contact for the application. Their name is the older `contact` column.
+        "contact_role": "TEXT",      # e.g. "Product lead"
+        "contact_how": "TEXT",       # how you know them, e.g. "HEC alumni, met at forum"
+        "follow_up_date": "TEXT",    # YYYY-MM-DD: when to follow up with them
     },
     "companies": {
         "domain": "TEXT",            # e.g. mistral.ai, used for the logo
@@ -350,7 +354,8 @@ def set_status(keys: str | Iterable[str], status: str, dismiss_reason: str | Non
         )
 
 
-APPLICATION_FIELDS = ("status", "applied_at", "contact", "notes", "next_step", "next_step_date")
+APPLICATION_FIELDS = ("status", "applied_at", "contact", "contact_role", "contact_how", "follow_up_date",
+                      "notes", "next_step", "next_step_date")
 
 
 def update_application(keys: str | Iterable[str], fields: dict) -> None:
@@ -368,6 +373,12 @@ def update_application(keys: str | Iterable[str], fields: dict) -> None:
         if fields:
             assignments = ", ".join(f"{k} = ?" for k in fields)
             conn.execute(f"UPDATE jobs SET {assignments} WHERE key IN ({marks})", (*fields.values(), *keys))
+
+
+def notes_of(key: str) -> str | None:
+    with connect() as conn:
+        row = conn.execute("SELECT notes FROM jobs WHERE key = ?", (key,)).fetchone()
+    return row["notes"] if row else None
 
 
 # ------------------------------------------------------------------ scoring

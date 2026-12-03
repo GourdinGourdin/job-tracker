@@ -18,6 +18,7 @@ from datetime import date
 import pandas as pd
 import streamlit as st
 
+import application_kit
 import db
 from prefilter import is_vie_or_graduate
 from locations import short_label
@@ -46,7 +47,8 @@ def _act(prefix: str, job_keys, title: str, status: str, reason: str | None, nex
 
 def _save_pipeline(job_keys, form_key: str):
     values = {name: st.session_state[f"{form_key}_{name}"]
-              for name in ("status", "next_step", "next_step_date", "contact", "notes")}
+              for name in ("status", "next_step", "next_step_date", "contact", "contact_role", "contact_how",
+                           "follow_up_date", "notes")}
     values = {k: (v.isoformat() if isinstance(v, date) else (v or None)) for k, v in values.items()}
     db.update_application(job_keys, values)
     bump_data()
@@ -273,13 +275,49 @@ def detail_pane(job, prefix: str, next_key: str | None):
         st.caption(f"Dismissed: {job['dismiss_reason']}")
 
     if status in PIPELINE_STATUSES:
+        kit = None
+        if status in KIT_STATUSES:
+            job, kit = _application_kit(job, k, keys)
         pipeline_form(job, k, keys)
+        if kit:
+            with st.container(border=True, key=f"kitout_{k}"):
+                st.markdown(kit)
 
     st.markdown(_description_html(job["description"]), unsafe_allow_html=True)
 
 
+KIT_STATUSES = ("saved", "applied")
+
+
+def _application_kit(job, k: str, keys: tuple):
+    """The "Prepare application" button. Returns the job (with its new notes once
+    the kit is added) and the kit text to show, or None."""
+    clicked = st.button("Prepare application", icon=":material/auto_awesome:", key=f"kit_{k}",
+                        help="The AI on this Mac drafts CV points to stress, a why-me paragraph and "
+                             "likely interview topics, and adds them to your notes.")
+    if not clicked:
+        return job, st.session_state.get(f"kit_text_{k}")
+    with st.spinner("Drafting your application kit with the AI on this Mac. This can take a minute..."):
+        try:
+            text = application_kit.prepare(job, keys)
+        except application_kit.KitError as e:
+            st.warning(str(e), icon=":material/error:")
+            return job, None
+    bump_data()
+    job = job.copy()
+    job["notes"] = db.notes_of(keys[0])
+    st.session_state.pop(f"pipe_{k}_notes", None)  # so the Notes box shows the kit too
+    st.session_state[f"kit_text_{k}"] = text
+    return job, text
+
+
+def _text(job, field: str) -> str:
+    value = job.get(field)
+    return str(value) if has(value) else ""
+
+
 def pipeline_form(job, k: str, keys: tuple):
-    """Status, next step, date, contact and notes of an application."""
+    """Status, next step, date, contact, follow-up date and notes of an application."""
     form_key = f"pipe_{k}"
     with st.form(form_key, border=True):
         a, b, c = st.columns([1.2, 2, 1.2])
@@ -289,9 +327,16 @@ def pipeline_form(job, k: str, keys: tuple):
                      placeholder="e.g. Follow up with recruiter", key=f"{form_key}_next_step")
         when = pd.to_datetime(job["next_step_date"], errors="coerce")
         c.date_input("By", value=None if pd.isna(when) else when.date(), key=f"{form_key}_next_step_date")
-        d, e = st.columns([1, 2])
-        d.text_input("Contact", value=job["contact"] if has(job["contact"]) else "", key=f"{form_key}_contact")
-        e.text_input("Notes", value=job["notes"] if has(job["notes"]) else "", key=f"{form_key}_notes")
+        d, e, f, g = st.columns([1.2, 1.2, 2, 1.2])
+        d.text_input("Contact name", value=_text(job, "contact"), key=f"{form_key}_contact")
+        e.text_input("Their role", value=_text(job, "contact_role"), placeholder="e.g. Product lead",
+                     key=f"{form_key}_contact_role")
+        f.text_input("How you know them", value=_text(job, "contact_how"),
+                     placeholder="e.g. HEC alumni, met at forum", key=f"{form_key}_contact_how")
+        follow = pd.to_datetime(job.get("follow_up_date"), errors="coerce")
+        g.date_input("Follow up on", value=None if pd.isna(follow) else follow.date(),
+                     key=f"{form_key}_follow_up_date")
+        st.text_area("Notes", value=_text(job, "notes"), height=120, key=f"{form_key}_notes")
         st.form_submit_button("Save application", on_click=_save_pipeline, args=(keys, form_key))
 
 

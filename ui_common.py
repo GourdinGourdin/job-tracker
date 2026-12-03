@@ -266,6 +266,12 @@ CSS = """
 .pc-meta {font-size:.72rem; opacity:.5; margin-top:.15rem;}
 .pc-next {font-size:.76rem; margin-top:.3rem; color:#8F4120;}
 .pc-next.overdue {color:#C0392B; font-weight:600;}
+.pc-contact {font-size:.74rem; opacity:.75; margin-top:.25rem;}
+.funnel {display:flex; flex-wrap:wrap; align-items:baseline; gap:.3rem .5rem; font-size:.82rem; margin:.1rem 0 .6rem;}
+.funnel b {font-size:1rem;} .funnel .fstage span {opacity:.65; margin-left:.25rem;}
+.funnel .frate {font-size:.72rem; opacity:.55;}
+.funnel-table {font-size:.8rem; width:100%;} .funnel-table td, .funnel-table th {padding:.15rem .5rem; text-align:right;}
+.funnel-table td:first-child, .funnel-table th:first-child {text-align:left;}
 .pcard.sel .pc-title {color:#8F4120;}
 /* Cards (pipeline, bordered containers) sit on a slightly lighter paper. */
 [data-testid="stVerticalBlockBorderWrapper"]:has(> div > [class*="st-key-pcard_"]),
