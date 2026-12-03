@@ -204,13 +204,37 @@ def search_jobs(df: pd.DataFrame, query: str) -> pd.DataFrame:
     return df[keep]
 
 
-def triage_queue(df: pd.DataFrame) -> pd.DataFrame:
-    """Jobs waiting in Triage: open, not removed by the rules, not yet saved/applied/dismissed
-    (and not set aside as low-score by db.seed_seen).
+# Jobs scoring below this wait on a "lower scores" shelf in Triage. It is only a
+# view filter: nothing is marked as seen, and a toggle shows them.
+SHELF_SCORE = 55
+
+
+def below_shelf(df: pd.DataFrame) -> pd.Series:
+    """Scored below SHELF_SCORE (unscored jobs are never on the shelf)."""
+    return df["fit_score"].notna() & (df["fit_score"] < SHELF_SCORE)
+
+
+def triage_queue(df: pd.DataFrame, include_low: bool = False) -> pd.DataFrame:
+    """Jobs waiting in Triage: open, not removed by the rules, not yet saved/applied/dismissed.
+    Without `include_low`, jobs on the low-score shelf are left out.
     Best score first; jobs the AI hasn't scored yet come last."""
     queue = df[(df["closed"] == 0) & df["filtered_reason"].isna() & df["hidden_reason"].isna()
                & (df["status"] == "new") & df["seen_at"].isna()]
+    if not include_low:
+        queue = queue[~below_shelf(queue)]
     return queue.sort_values(["fit_score", "date"], ascending=[False, False], na_position="last")
+
+
+def header_counts(df: pd.DataFrame) -> list[tuple[int, str]]:
+    """The header pills. Only jobs that are open and passed every rule count."""
+    visible = df[(df["closed"] == 0) & df["filtered_reason"].isna() & df["hidden_reason"].isna()]
+    return [
+        (len(triage_queue(df)), "to triage"),
+        (int(((visible["fit_score"] >= 70) & (visible["status"] != "dismissed")).sum()), "strong (70+)"),
+        (int((visible["status"] == "saved").sum()), "saved"),
+        (int(df["status"].isin(["applied", "interview", "offer"]).sum()), "applied"),
+        (int(df["status"].isin(["interview", "offer"]).sum()), "interviews"),
+    ]
 
 
 def logo_url(domain) -> str | None:

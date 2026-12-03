@@ -134,7 +134,7 @@ EXTRA_COLUMNS = {
         "language": "TEXT",
         "scored_at": "TEXT",
         "score_model": "TEXT",
-        "seen_at": "TEXT",           # set aside from Triage as low-score (db.seed_seen)
+        "seen_at": "TEXT",           # unused for now: Triage never marks jobs as seen
         "score_parts": "TEXT",       # JSON: the model's role/level/profile ratings (0-10)
         "matches": "TEXT",           # JSON list: short reasons it fits
         "concerns": "TEXT",          # JSON list: short concerns
@@ -207,17 +207,6 @@ def companies_dataframe() -> pd.DataFrame:
 def update_company_domain(company_id: str, domain: str | None) -> None:
     with connect() as conn:
         conn.execute("UPDATE companies SET domain = ? WHERE id = ?", (domain or None, company_id))
-
-
-def seed_seen(min_score: int = 55, before: str = "2026-12-03") -> int:
-    """Jobs that scored below `min_score` leave the Triage queue (still in Explore).
-    Opening a job never counts: only Save, Applied and Dismiss do.
-    Run it again once a rescore finishes (uv run python -c "import db; print(db.seed_seen())")."""
-    with connect() as conn:
-        return conn.execute(
-            "UPDATE jobs SET seen_at = ? WHERE seen_at IS NULL AND fit_score < ? AND first_seen < ?",
-            (now(), min_score, before),
-        ).rowcount
 
 
 def update_company_flags(company_id: str, starred: bool, active: bool) -> None:

@@ -18,7 +18,8 @@ import streamlit as st
 import db
 from fetchers import FETCHERS
 from models import Company
-from ui_common import CATEGORIES, days_since, inject_css, load_jobs, logo_url, search_jobs, triage_queue
+from ui_common import (CATEGORIES, below_shelf, days_since, header_counts, inject_css, load_jobs, logo_url,
+                       search_jobs, triage_queue)
 from ui_jobs import render_jobs_tab
 from ui_pipeline import render_pipeline_tab
 from ui_split import split_view
@@ -48,21 +49,14 @@ def fetched_ago(iso_text) -> str:
     return f"Jobs fetched {age} ({when:%d %b, %H:%M})"
 
 
-open_jobs = all_jobs[all_jobs["filtered_reason"].isna() & (all_jobs["closed"] == 0)]
 to_score = progress["pending"]
-queue = triage_queue(all_jobs)
-stats = [
-    (f"{len(queue):,}", "to triage"),
-    (f"{len(open_jobs):,}", "open jobs"),
-    (f"{progress['scored']:,}", "scored" + (f" · {to_score:,} to go" if to_score else "")),
-    (str(int((all_jobs["status"] == "saved").sum())), "saved"),
-    (str(int(all_jobs["status"].isin(["applied", "interview", "offer"]).sum())), "applied"),
-]
-pills = "".join(f'<div class="stat{" accent" if i == 0 else ""}"><b>{value}</b><span>{label}</span></div>'
-                for i, (value, label) in enumerate(stats))
+queue = triage_queue(all_jobs, include_low=True)  # Triage applies the low-score shelf itself
+pills = "".join(f'<div class="stat{" accent" if i == 0 else ""}"><b>{value:,}</b><span>{label}</span></div>'
+                for i, (value, label) in enumerate(header_counts(all_jobs)))
+scoring_note = f" · {to_score:,} jobs waiting for a score" if to_score else ""
 st.markdown(
     f'<div class="app-header"><div><div class="app-title">🎯 Job Tracker</div>'
-    f'<div class="app-sub">{fetched_ago(last_run)} · {len(db.active_companies())} companies watched</div></div>'
+    f'<div class="app-sub">{fetched_ago(last_run)} · {len(db.active_companies())} companies watched{scoring_note}</div></div>'
     f'<div class="stats">{pills}</div></div>',
     unsafe_allow_html=True,
 )
@@ -118,11 +112,18 @@ if tab_triage.open:
             view = view.sort_values("date", ascending=False)
         else:
             view = view.sort_values(["fit_score", "date"], ascending=[False, False], na_position="last")
+        # Low-score shelf: hide jobs still waiting that scored below the bar, unless
+        # the toggle is on. Jobs you already acted on stay visible.
+        low = below_shelf(view) & (view["status"] == "new")
+        n_low = int(low.sum())
+        show_low = st.session_state.get("triage_show_low", False)
+        if not show_low:
+            view = view[~low]
         view = view.reset_index(drop=True)
         left = int(((view["status"] == "new") & view["seen_at"].isna()).sum()) if len(view) else 0
         arrived = len(set(queue["key"]) - set(snapshot))
 
-        if view.empty:
+        if view.empty and not n_low:
             caught_up()
         else:
             query = st.session_state.get("triage_search", "")
@@ -130,11 +131,14 @@ if tab_triage.open:
             with st.container(horizontal=True, vertical_alignment="center", gap="small"):
                 st.text_input("Search", key="triage_search", icon=":material/search:",
                               placeholder="Search keywords: data, LLM, Paris…",
-                              label_visibility="collapsed", width=320)
+                              label_visibility="collapsed", width=260)
                 st.segmented_control("Sort", ["Best score", "Newest"], default="Best score",
                                      key="triage_sort", label_visibility="collapsed")
                 st.markdown(f"**{len(found):,} match{'es' if len(found) != 1 else ''}**" if query.strip()
                             else f"**{left:,} left to look at**")
+                if n_low:
+                    st.toggle(f"Show {n_low} lower scores", key="triage_show_low",
+                              help="Jobs scoring under 55. Hiding them changes nothing in your data.")
                 st.space("stretch")
                 if st.button(f"Refresh · {arrived} new" if arrived else "Refresh", icon=":material/sync:",
                              type="tertiary", key="triage_refresh",
@@ -143,7 +147,9 @@ if tab_triage.open:
                     st.session_state.pop("tr_cur", None)
                     st.session_state.tr_idx = 0
                     st.rerun()
-            if found.empty:
+            if found.empty and not query.strip():
+                caught_up()
+            elif found.empty:
                 st.markdown(f'<div class="empty"><div class="empty-big">No job matches “{query.strip()}”</div>'
                             "Try fewer or shorter words. Every word must appear in the title, company, "
                             "place or description.</div>", unsafe_allow_html=True)
