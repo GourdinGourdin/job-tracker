@@ -191,6 +191,11 @@ def add_company(c: Company) -> None:
     sync_companies([c])
 
 
+def all_companies() -> list[sqlite3.Row]:
+    with connect() as conn:
+        return conn.execute("SELECT * FROM companies ORDER BY starred DESC, active DESC, name").fetchall()
+
+
 def active_companies() -> list[sqlite3.Row]:
     with connect() as conn:
         return conn.execute("SELECT * FROM companies WHERE active = 1 ORDER BY name").fetchall()
@@ -299,10 +304,12 @@ def save_fetched_jobs(company_id: str, fetched: list[tuple[Job, str | None]]) ->
                     values + (key,),
                 )
 
-        # Jobs we know about that were not in today's feed.
+        # Jobs we know about that were not in today's feed. Jobs you added from a
+        # link (id "link:...") are never in a feed: they stay open.
         closed_count = 0
         rows = conn.execute(
-            "SELECT key, missed_runs FROM jobs WHERE company_id = ? AND closed = 0", (company_id,)
+            "SELECT key, missed_runs FROM jobs WHERE company_id = ? AND closed = 0"
+            " AND ats_job_id NOT LIKE 'link:%'", (company_id,)
         ).fetchall()
         for row in rows:
             if row["key"] in seen_keys:
@@ -315,6 +322,38 @@ def save_fetched_jobs(company_id: str, fetched: list[tuple[Job, str | None]]) ->
                 (missed, closed, row["key"]),
             )
     return new_count, closed_count
+
+
+def save_added_job(company_id: str, job: Job, filtered_reason: str | None) -> str:
+    """Store a job you added from a link (see intake.py). Returns its key."""
+    key = f"{company_id}:{job.ats_job_id}"
+    ts = now()
+    with connect() as conn:
+        conn.execute(
+            """
+            INSERT INTO jobs (key, company_id, ats_job_id, title, location, remote, department,
+                              employment_type, url, description, description_hash, posted_at,
+                              first_seen, last_seen, filtered_reason)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (key, company_id, job.ats_job_id, job.title, job.location, job.remote, job.department,
+             job.employment_type, job.url, job.description, _hash(job.description),
+             job.posted_at.isoformat() if job.posted_at else None, ts, ts, filtered_reason),
+        )
+    return key
+
+
+def job_by_link(ats_job_id: str, url: str) -> sqlite3.Row | None:
+    """A job you already have with this added-link id, or with exactly this URL."""
+    with connect() as conn:
+        return conn.execute(
+            "SELECT * FROM jobs WHERE ats_job_id = ? OR url = ? ORDER BY closed LIMIT 1", (ats_job_id, url)
+        ).fetchone()
+
+
+def job_by_key(key: str) -> sqlite3.Row | None:
+    with connect() as conn:
+        return conn.execute("SELECT * FROM jobs WHERE key = ?", (key,)).fetchone()
 
 
 def jobs_dataframe(include_closed: bool = False) -> pd.DataFrame:
@@ -385,6 +424,21 @@ def jobs_to_score() -> list[sqlite3.Row]:
               AND j.fit_score IS NULL AND j.status != 'dismissed'
             """
         ).fetchall()
+
+
+def job_to_score(key: str) -> sqlite3.Row | None:
+    """One job, in the shape scoring needs (see jobs_to_score)."""
+    with connect() as conn:
+        return conn.execute(
+            """
+            SELECT j.key, j.ats_job_id, j.title, j.location, j.remote, j.department,
+                   j.employment_type, j.description, j.posted_at, j.url,
+                   c.id AS company_id, c.name AS company, c.category, c.starred, c.ats, c.ats_id
+            FROM jobs j JOIN companies c ON c.id = j.company_id
+            WHERE j.key = ?
+            """,
+            (key,),
+        ).fetchone()
 
 
 def jobs_to_rescore() -> list[sqlite3.Row]:

@@ -20,6 +20,7 @@ from fetchers import FETCHERS
 from models import Company
 from ui_common import (CATEGORIES, FITS_START_HELP, below_shelf, days_since, fits_start, header_counts, inject_css,
                        load_jobs, logo_url, merge_groups, search_jobs, triage_queue)
+from ui_add import add_job_popover, show_added_job
 from ui_jobs import render_jobs_tab
 from ui_pipeline import render_pipeline_tab
 from ui_split import split_view
@@ -57,7 +58,7 @@ pills = "".join(f'<div class="stat{" accent" if i == 0 else ""}"><b>{value:,}</b
 scoring_note = f" · {to_score:,} jobs waiting for a score" if to_score else ""
 st.markdown(
     f'<div class="app-header"><div><div class="app-title">🎯 Job Tracker</div>'
-    f'<div class="app-sub">{last_update_html(db.last_finished_run())} · {len(db.active_companies())} companies watched{scoring_note}</div></div>'
+    f'<div class="app-sub">{last_update_html(db.last_finished_run())} · {sum(c['ats'] != 'imported' for c in db.active_companies())} companies watched{scoring_note}</div></div>'
     f'<div class="stats">{pills}</div></div>',
     unsafe_allow_html=True,
 )
@@ -86,7 +87,9 @@ def caught_up():
     st.markdown(f'<div class="empty"><div class="empty-big">All caught up ✓</div>'
                 f'<div>{fetched_ago(last_run)}. The next update runs automatically tomorrow at 07:30.</div></div>',
                 unsafe_allow_html=True)
-    update_jobs_button("update_caught_up")
+    with st.container(horizontal=True, gap="small"):
+        update_jobs_button("update_caught_up")
+        add_job_popover("caught_up")
     saved = merge_groups(all_jobs[(all_jobs["status"] == "saved") & (all_jobs["closed"] == 0)])
     if len(saved):
         st.markdown("**Saved but not applied yet**, best fit first:")
@@ -97,6 +100,7 @@ def caught_up():
 
 if tab_triage.open:
     with tab_triage:
+        show_added_job()  # a job you just added: say so and select it
         # The list is frozen when you open it, so jobs don't jump around while
         # you work. Refresh picks up jobs that arrived since.
         # It holds every posting, so a job listed in several cities stays one row.
@@ -148,6 +152,7 @@ if tab_triage.open:
                 st.toggle("Fits my start date", key="triage_fits_start",
                           help=FITS_START_HELP)
                 st.space("stretch")
+                add_job_popover("toolbar")
                 if st.button(f"Refresh · {arrived} new" if arrived else "Refresh", icon=":material/sync:",
                              type="tertiary", key="triage_refresh",
                              help="Rebuild the list: drops what you've handled, adds new jobs."):
@@ -190,6 +195,8 @@ if tab_settings.open:
         def feed_status(row) -> str:
             if row["ats"] == "manual":
                 return "Manual check"
+            if row["ats"] == "imported":
+                return "Added from links"
             if row["fail_streak"] >= 3:
                 return "⚠️ Feed broken"
             if row["last_fetch_ok"] == 0:

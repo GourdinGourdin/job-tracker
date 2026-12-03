@@ -39,6 +39,7 @@ Open a terminal in this folder (`job-tracker`), then:
 ### The four tabs
 
 - **Triage**: jobs you haven't opened yet, best fit first. Click one, then Save or Dismiss (with an optional reason, which teaches the AI scoring) and the next one opens.
+  **Add a job** (next to Refresh) takes a job link you found elsewhere. Public pages are read for you; for LinkedIn and JobTeaser, which need a login, paste the description. The job is scored straight away and opens in Triage.
 - **Pipeline**: your saved and applied jobs as a board (Saved → Applied → Interview). → moves a card on.
 - **Explore**: every job, with filters.
 - **Settings**: your CV and brief, scoring, the company list (with each company's website for its logo).
@@ -48,6 +49,8 @@ Open a terminal in this folder (`job-tracker`), then:
 | File | What it does |
 |---|---|
 | `app.py` | The dashboard: header, tabs, Triage and Settings |
+| `intake.py` | Add a job from a link or pasted text: read the page, find the company, save, score |
+| `ui_add.py` | Triage's "Add a job" button |
 | `ui_split.py` | The job list + detail pane used by Triage, Explore and Pipeline |
 | `ui_jobs.py` | Explore: filters |
 | `ui_pipeline.py` | Pipeline board |
