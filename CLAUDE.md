@@ -6,7 +6,7 @@ Local job tracker for an HEC Paris M2 student: Streamlit dashboard + SQLite + lo
 
 ### Issue tracker
 
-Issues and specs live as local markdown files under `.scratch/<feature>/`. See `docs/agents/issue-tracker.md`.
+Issues and specs live as GitHub issues in GourdinGourdin/job-tracker (private), via the `gh` CLI. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
