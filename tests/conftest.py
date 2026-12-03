@@ -67,11 +67,13 @@ def tracker(tmp_path, monkeypatch):
 @pytest.fixture
 def daily_run(tracker, monkeypatch):
     """Run the daily update with these postings. `answers` maps a title to the
-    fake model's answer for it (default: a good-fit answer)."""
+    fake model's answer for it (default: a good-fit answer). `company` and
+    `feed` let a test run a real fetcher (see tests/test_fetchers.py)."""
 
-    def run(postings, answers=None, feed=None):
+    def run(postings, answers=None, feed=None, company=COMPANY):
         answers = answers or {}
-        monkeypatch.setattr(run_daily, "FETCHERS", {"fake": feed or (lambda ats_id: postings)})
+        monkeypatch.setattr(run_daily, "load_seed_companies", lambda: [company])
+        monkeypatch.setattr(run_daily, "FETCHERS", {company.ats: feed or (lambda ats_id: postings)})
 
         def fake_model(system, user, model=None):
             title = next(line[len("Title: "):] for line in user.splitlines() if line.startswith("Title: "))

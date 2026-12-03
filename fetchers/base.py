@@ -1,6 +1,7 @@
 """Small helpers every fetcher uses: download JSON, clean HTML, read dates."""
 
 import html
+import time
 from datetime import datetime, timezone
 from html.parser import HTMLParser
 
@@ -11,11 +12,35 @@ USER_AGENT = "job-tracker/0.1 (personal job search tool)"
 _client = httpx.Client(timeout=30, headers={"User-Agent": USER_AGENT}, follow_redirects=True)
 
 
+# Some sites (Microsoft) answer "429 Too Many Requests" when asked too fast.
+# We then wait and ask again, up to len(RATE_LIMIT_WAITS) more times (seconds).
+RATE_LIMIT_WAITS = [10, 30, 60]
+
+
+def _request(method: str, url: str, **kwargs) -> httpx.Response:
+    response = _client.request(method, url, **kwargs)
+    for wait in RATE_LIMIT_WAITS:
+        if response.status_code != 429:
+            break
+        time.sleep(wait)
+        response = _client.request(method, url, **kwargs)
+    response.raise_for_status()
+    return response
+
+
 def get_json(url: str, params: dict | None = None):
     """Download a URL and return its JSON. Raises an error if the site answers with an error."""
-    response = _client.get(url, params=params)
-    response.raise_for_status()
-    return response.json()
+    return _request("GET", url, params=params).json()
+
+
+def post_json(url: str, body: dict):
+    """Send a JSON question to a URL (Workday's search) and return the JSON answer."""
+    return _request("POST", url, json=body, headers={"Accept": "application/json"}).json()
+
+
+def get_text(url: str) -> str:
+    """Download a URL as text (RSS feeds)."""
+    return _request("GET", url).text
 
 
 class _TextExtractor(HTMLParser):
@@ -55,13 +80,19 @@ def html_to_text(raw: str | None) -> str:
 
 
 def parse_date(value) -> datetime | None:
-    """Accepts ISO text ('2026-07-10T17:15:03Z') or milliseconds since 1970 (Lever)."""
+    """Accepts ISO text ('2026-07-10T17:15:03Z'), milliseconds since 1970 (Lever)
+    or a written date ('December 3, 2026': Amazon, Schneider Electric)."""
     if value in (None, ""):
         return None
     try:
         if isinstance(value, (int, float)):
             return datetime.fromtimestamp(value / 1000, tz=timezone.utc)
         return datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        pass
+    try:
+        written = datetime.strptime(" ".join(str(value).split()), "%B %d, %Y")
+        return written.replace(tzinfo=timezone.utc)
     except ValueError:
         return None
 

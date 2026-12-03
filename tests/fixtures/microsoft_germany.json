@@ -1,0 +1,27 @@
+{
+ "status": 200,
+ "data": {
+  "positions": [
+   {
+    "id": 1970393557099001,
+    "displayJobId": "200069001",
+    "name": "Cloud Solution Architect - AI Apps",
+    "locations": [
+     "France, Paris, Paris",
+     "Germany, Munich, Bavaria"
+    ],
+    "standardizedLocations": [
+     "Paris, IDF, FR",
+     "Munich, BY, DE"
+    ],
+    "postedTs": 1795000000,
+    "department": "Cloud Solution Architecture",
+    "creationTs": 1795000000,
+    "workLocationOption": "hybrid",
+    "atsJobId": "200069001",
+    "positionUrl": "/careers/job/1970393557099001"
+   }
+  ],
+  "count": 1
+ }
+}

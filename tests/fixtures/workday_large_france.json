@@ -1,0 +1,33 @@
+{
+ "total": 3,
+ "facets": [],
+ "jobPostings": [
+  {
+   "title": "Solutions Architect, AI Factories",
+   "externalPath": "/job/France-Courbevoie/Solutions-Architect--AI-Factories_JR2029001",
+   "locationsText": "France, Courbevoie",
+   "postedOn": "Posted 3 Days Ago",
+   "bulletFields": [
+    "JR2029001"
+   ]
+  },
+  {
+   "title": "Deep Learning Intern - 2027",
+   "externalPath": "/job/France-Courbevoie/Deep-Learning-Intern---2027_JR2030001",
+   "locationsText": "2 Locations",
+   "postedOn": "Posted Today",
+   "bulletFields": [
+    "JR2030001"
+   ]
+  },
+  {
+   "title": "Developer Relations Manager",
+   "externalPath": "/job/France-Remote/Developer-Relations-Manager_JR2011002",
+   "locationsText": "France, Remote",
+   "postedOn": "Posted 30+ Days Ago",
+   "bulletFields": [
+    "JR2011002"
+   ]
+  }
+ ]
+}

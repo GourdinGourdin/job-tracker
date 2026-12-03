@@ -1,0 +1,40 @@
+{
+ "error": null,
+ "hits": 2,
+ "facets": {},
+ "content": {},
+ "jobs": [
+  {
+   "id": "7f907fd1-cba4-44f9-bcff-55e99ded92a2",
+   "id_icims": "10619838",
+   "title": "Responsable Projet de Construction, Construction Project team, Construction Project team",
+   "location": "FR, Clichy",
+   "normalized_location": "Clichy, Ile-de-France, FRA",
+   "city": "Clichy",
+   "country_code": "FRA",
+   "job_category": "Facilities, Maintenance, & Real Estate",
+   "job_schedule_type": "full-time",
+   "job_path": "/en/jobs/10619838/responsable-projet-de-construction-construction-project-team-construction-project-team",
+   "posted_date": "December  3, 2026",
+   "description": "Rejoignez notre équipe dynamique d’Exécution Design et Construction et devenez un acteur clé de l’expansion des infrastructures d’Amazon à travers l’Europe. Vous jouerez un rôle essentiel dans la transformation des concepts de projets en réalité, en soutenant le développement de stations de livraiso",
+   "basic_qualifications": "- Licence / Diplôme d’ingénieur en Génie Électrique, Mécanique, Structures, Génie Civil ou Architecture (ou équivalent national)<br/>- Expérience en gestion de construction<br/>- Maîtrise de la suite Microsoft Office<br/>- Capacités analytiques et organisationnelles<br/>- Compétences en communicatio",
+   "preferred_qualifications": "- Connaissance des outils de gestion de projet<br/>- Expérience en construction et/ou en conception-réalisation<br/>- Connaissance des codes du bâtiment et des réglementations<br/>- Expérience avec les systèmes de documentation<br/>- Expérience dans la gestion de chaînes du froid, d’équipements de r"
+  },
+  {
+   "id": "791047f8-ac4a-4701-a9d6-c0a3f254d48b",
+   "id_icims": "10610001",
+   "title": "Solutions Architect, AWS Startups",
+   "location": "FR, Paris",
+   "normalized_location": "Paris, Ile-de-France, FRA",
+   "city": "Courbevoie",
+   "country_code": "FRA",
+   "job_category": "Project/Program/Product Management--Technical",
+   "job_schedule_type": "full-time",
+   "job_path": "/en/jobs/10610001/solutions-architect-aws-startups",
+   "posted_date": "November  30, 2026",
+   "description": "Help French startups build on AWS.<br/>You will work with founders.",
+   "basic_qualifications": "- Bachelor's degree in computer science, engineering, analytics, mathematics, statistics, IT or equivalent<br/>- Experience in product management, with experience in enterprise environments<br/>- Experience in building AI/ML products or working with agentic systems and enterprise workflow automation",
+   "preferred_qualifications": "- Master's degree in engineering, statistics, computer science, operations research, business analytics, information systems or equivalent<br/>- Experience delivering production systems inside enterprise customer environments: regulated data, legacy infrastructure, organizational complexity<br/>- Ba"
+  }
+ ]
+}

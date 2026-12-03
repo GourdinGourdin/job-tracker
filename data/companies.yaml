@@ -50,8 +50,8 @@ companies:
   - {id: legora, name: Legora, category: scaleup, ats: ashby, ats_id: legora, careers_url: "https://jobs.ashbyhq.com/legora", domain: legora.com}
   - {id: lovable, name: Lovable, category: scaleup, ats: ashby, ats_id: lovable, careers_url: "https://jobs.ashbyhq.com/lovable", domain: lovable.dev}
   - {id: kyutai, name: Kyutai, category: startup, ats: manual, careers_url: "https://kyutai.org/", domain: kyutai.org}
-  - {id: spendesk, name: Spendesk, category: scaleup, ats: manual, careers_url: "https://www.spendesk.com/en/careers/", domain: spendesk.com}
-  - {id: payfit, name: PayFit, category: scaleup, ats: manual, careers_url: "https://payfit.com/careers/", domain: payfit.com}
+  - {id: spendesk, name: Spendesk, category: scaleup, ats: teamtailor, ats_id: career.spendesk.com, careers_url: "https://www.spendesk.com/en/careers/", domain: spendesk.com}
+  - {id: payfit, name: PayFit, category: scaleup, ats: teamtailor, ats_id: careers.payfit.com, careers_url: "https://payfit.com/careers/", domain: payfit.com}
   - {id: zama, name: Zama, category: startup, ats: manual, careers_url: "https://www.zama.ai/", domain: zama.ai}
 
   # ------------------------------------------- US AI companies (EU offices)
@@ -81,24 +81,24 @@ companies:
   - {id: datadog, name: Datadog, category: bigtech, ats: greenhouse, ats_id: datadog, careers_url: "https://careers.datadoghq.com/", domain: datadoghq.com}
   - {id: figma, name: Figma, category: bigtech, ats: greenhouse, ats_id: figma, careers_url: "https://www.figma.com/careers/", domain: figma.com}
   # Custom career sites: automatic fetchers come in milestone 4.
-  - {id: amazon, name: Amazon / AWS, category: bigtech, ats: manual, careers_url: "https://www.amazon.jobs/en/", domain: amazon.com}
-  - {id: microsoft, name: Microsoft, category: bigtech, ats: manual, careers_url: "https://careers.microsoft.com/", domain: microsoft.com}
+  - {id: amazon, name: Amazon / AWS, category: bigtech, ats: amazon, ats_id: amazon.jobs, careers_url: "https://www.amazon.jobs/en/", domain: amazon.com}
+  - {id: microsoft, name: Microsoft, category: bigtech, ats: microsoft, ats_id: microsoft.com, careers_url: "https://careers.microsoft.com/", domain: microsoft.com}
   - {id: google, name: Google, category: bigtech, ats: manual, careers_url: "https://www.google.com/about/careers/applications/jobs/results", domain: google.com}
   - {id: meta, name: Meta, category: bigtech, ats: manual, careers_url: "https://www.metacareers.com/jobs", domain: meta.com}
   - {id: apple, name: Apple, category: bigtech, ats: manual, careers_url: "https://jobs.apple.com/en-us/search", domain: apple.com}
-  - {id: nvidia, name: NVIDIA, category: bigtech, ats: manual, careers_url: "https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite", domain: nvidia.com}
-  - {id: salesforce, name: Salesforce, category: bigtech, ats: manual, careers_url: "https://careers.salesforce.com/en/jobs/", domain: salesforce.com}
+  - {id: nvidia, name: NVIDIA, category: bigtech, ats: workday, ats_id: nvidia/wd5/NVIDIAExternalCareerSite, careers_url: "https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite", domain: nvidia.com}
+  - {id: salesforce, name: Salesforce, category: bigtech, ats: workday, ats_id: salesforce/wd12/External_Career_Site, careers_url: "https://careers.salesforce.com/en/jobs/", domain: salesforce.com}
   - {id: ibm, name: IBM, category: bigtech, ats: manual, careers_url: "https://www.ibm.com/careers", domain: ibm.com}
 
   # ---------------------------------------- Corporates with AI / data teams
-  - {id: ardian, name: Ardian, category: corporate, ats: manual, careers_url: "https://www.ardian.com/join-us", domain: ardian.com}
+  - {id: ardian, name: Ardian, category: corporate, ats: workday, ats_id: ardian/wd103/ArdianCareers, careers_url: "https://www.ardian.com/join-us", domain: ardian.com}
   - {id: vinci, name: Vinci, category: corporate, ats: manual, careers_url: "https://jobs.vinci.com/en", domain: vinci.com}
   - {id: lvmh, name: LVMH, category: corporate, ats: manual, careers_url: "https://www.lvmh.com/join-us", domain: lvmh.com}
   - {id: loreal, name: L'Oréal, category: corporate, ats: manual, careers_url: "https://careers.loreal.com/en_US/jobs", domain: loreal.com}
   - {id: bnp-paribas, name: BNP Paribas, category: corporate, ats: manual, careers_url: "https://group.bnpparibas/en/careers", domain: bnpparibas.com}
-  - {id: axa, name: AXA, category: corporate, ats: manual, careers_url: "https://www.axa.com/en/careers", domain: axa.com}
+  - {id: axa, name: AXA, category: corporate, ats: jibe, ats_id: careers.axa.com, careers_url: "https://www.axa.com/en/careers", domain: axa.com}
   - {id: totalenergies, name: TotalEnergies, category: corporate, ats: manual, careers_url: "https://jobs.totalenergies.com/en_US/careers", domain: totalenergies.com}
-  - {id: schneider-electric, name: Schneider Electric, category: corporate, ats: manual, careers_url: "https://www.se.com/ww/en/about-us/careers/overview.jsp", domain: se.com}
+  - {id: schneider-electric, name: Schneider Electric, category: corporate, ats: jibe, ats_id: careers.se.com, careers_url: "https://www.se.com/ww/en/about-us/careers/overview.jsp", domain: se.com}
   - {id: orange, name: Orange, category: corporate, ats: manual, careers_url: "https://orange.jobs/", domain: orange.com}
   - {id: capgemini-invent, name: Capgemini Invent, category: corporate, ats: manual, careers_url: "https://www.capgemini.com/fr-fr/carrieres/", domain: capgemini.com}
   - {id: bcg-x, name: BCG X, category: corporate, ats: manual, careers_url: "https://careers.bcg.com/", domain: bcg.com}
