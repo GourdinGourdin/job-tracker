@@ -23,6 +23,7 @@ from ui_common import (CATEGORIES, below_shelf, days_since, header_counts, injec
 from ui_jobs import render_jobs_tab
 from ui_pipeline import render_pipeline_tab
 from ui_split import split_view
+from ui_status import last_update_html
 
 st.set_page_config(page_title="Job Tracker", page_icon="🎯", layout="wide")
 db.init_db()
@@ -56,7 +57,7 @@ pills = "".join(f'<div class="stat{" accent" if i == 0 else ""}"><b>{value:,}</b
 scoring_note = f" · {to_score:,} jobs waiting for a score" if to_score else ""
 st.markdown(
     f'<div class="app-header"><div><div class="app-title">🎯 Job Tracker</div>'
-    f'<div class="app-sub">{fetched_ago(last_run)} · {len(db.active_companies())} companies watched{scoring_note}</div></div>'
+    f'<div class="app-sub">{last_update_html(db.last_finished_run())} · {len(db.active_companies())} companies watched{scoring_note}</div></div>'
     f'<div class="stats">{pills}</div></div>',
     unsafe_allow_html=True,
 )

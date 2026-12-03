@@ -39,8 +39,9 @@ def model_answer(**overrides) -> scoring.JobScore:
 
 
 class RunResult:
-    def __init__(self, stats):
+    def __init__(self, stats, notifications):
         self.stats = stats
+        self.notifications = notifications  # (title, message) pairs the run would have shown
 
     def job(self, title):
         with db.connect() as conn:
@@ -58,6 +59,8 @@ def tracker(tmp_path, monkeypatch):
     monkeypatch.setattr(run_daily, "load_seed_companies", lambda: [COMPANY])
     monkeypatch.setattr(scoring, "system_prompt", lambda: "test prompt")
     monkeypatch.setattr(scoring, "free_model_memory", lambda: None)
+    monkeypatch.setattr(run_daily, "notify", lambda title, message: None)  # never a real notification
+    monkeypatch.setattr(run_daily, "start_ollama", lambda: None)
     return tmp_path
 
 
@@ -77,6 +80,8 @@ def daily_run(tracker, monkeypatch):
             return model_answer(), 100
 
         monkeypatch.setattr(scoring, "call_model", fake_model)
-        return RunResult(run_daily.run(log=lambda message: None))
+        notifications = []
+        monkeypatch.setattr(run_daily, "notify", lambda title, message: notifications.append((title, message)))
+        return RunResult(run_daily.run(log=lambda message: None), notifications)
 
     return run

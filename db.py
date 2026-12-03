@@ -145,6 +145,7 @@ EXTRA_COLUMNS = {
     "runs": {
         "jobs_scored": "INTEGER DEFAULT 0",
         "tokens_used": "INTEGER DEFAULT 0",
+        "failed_companies": "TEXT",  # JSON list: names of companies that still failed after the retries
     },
 }
 
@@ -445,17 +446,73 @@ def start_run() -> int:
         return conn.execute("INSERT INTO runs (started_at) VALUES (?)", (now(),)).lastrowid
 
 
-def finish_run(run_id: int, stats: dict, log_lines: list[str]) -> None:
+def finish_run(run_id: int, stats: dict, log_lines: list[str], failed_companies: list[str] | None = None) -> None:
     with connect() as conn:
         conn.execute(
             """
             UPDATE runs SET finished_at = ?, companies_ok = ?, companies_failed = ?,
-                jobs_seen = ?, jobs_new = ?, jobs_closed = ?, log = ?
+                jobs_seen = ?, jobs_new = ?, jobs_closed = ?, log = ?, failed_companies = ?
             WHERE id = ?
             """,
             (now(), stats["companies_ok"], stats["companies_failed"], stats["jobs_seen"],
-             stats["jobs_new"], stats["jobs_closed"], "\n".join(log_lines), run_id),
+             stats["jobs_new"], stats["jobs_closed"], "\n".join(log_lines),
+             json.dumps(sorted(failed_companies or [])), run_id),
         )
+
+
+def last_finished_run() -> dict | None:
+    """The newest run that got to the end, with `failed_companies` as a list of names."""
+    with connect() as conn:
+        row = conn.execute(
+            "SELECT * FROM runs WHERE finished_at IS NOT NULL ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+    if row is None:
+        return None
+    run = dict(row)
+    if run.get("failed_companies") is not None:
+        run["failed_companies"] = json.loads(run["failed_companies"])
+    else:  # runs saved before the names had their own column: read them from the log
+        run["failed_companies"] = sorted(
+            line[len("FAILED  "):].split(": ", 1)[0]
+            for line in (run["log"] or "").splitlines()
+            if line.startswith("FAILED  ") and not line.endswith("(will retry)")
+        )
+    return run
+
+
+def last_successful_run_at() -> str | None:
+    """When the newest run that loaded at least one company finished (UTC, ISO)."""
+    with connect() as conn:
+        return conn.execute(
+            "SELECT MAX(finished_at) FROM runs WHERE finished_at IS NOT NULL AND companies_ok > 0"
+        ).fetchone()[0]
+
+
+def run_started_since(iso_time: str) -> bool:
+    """Is a run that started after `iso_time` still going? (Crashed runs never finish,
+    so callers pass a recent time.)"""
+    with connect() as conn:
+        return conn.execute(
+            "SELECT 1 FROM runs WHERE finished_at IS NULL AND started_at >= ? LIMIT 1", (iso_time,)
+        ).fetchone() is not None
+
+
+def strong_new_jobs(scored_since: str, first_seen_since: str, min_score: int) -> list[sqlite3.Row]:
+    """Jobs scored since `scored_since` that are new (first seen since `first_seen_since`,
+    still untouched in Triage), open, passed every rule, and scored `min_score` or more.
+    Best score first."""
+    with connect() as conn:
+        return conn.execute(
+            """
+            SELECT j.key, j.title, j.fit_score, c.name AS company
+            FROM jobs j JOIN companies c ON c.id = j.company_id
+            WHERE j.scored_at >= ? AND j.first_seen >= ? AND j.fit_score >= ?
+              AND j.closed = 0 AND j.filtered_reason IS NULL AND j.hidden_reason IS NULL
+              AND j.status = 'new'
+            ORDER BY j.fit_score DESC, j.first_seen DESC
+            """,
+            (scored_since, first_seen_since, min_score),
+        ).fetchall()
 
 
 def runs_dataframe(limit: int = 20) -> pd.DataFrame:
