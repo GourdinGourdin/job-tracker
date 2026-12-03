@@ -5,8 +5,10 @@ here means that moving to a cloud database later (e.g. Supabase Postgres)
 only requires changing this file.
 """
 
+import gzip
 import hashlib
 import os
+import shutil
 import json
 import sqlite3
 from datetime import datetime, timezone
@@ -88,6 +90,32 @@ CREATE TABLE IF NOT EXISTS runs (
 """
 
 
+BACKUP_DIR = DB_PATH.parent / "backups"
+BACKUPS_KEPT = 14
+
+
+def backup(dest_dir: Path | None = None, keep: int = BACKUPS_KEPT) -> Path:
+    """Copy the database to backups/tracker-YYYY-MM-DD.db.gz and keep the newest `keep`.
+    Uses SQLite's backup API, so it is safe while the dashboard is reading/writing."""
+    dest_dir = dest_dir or BACKUP_DIR
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    day = datetime.now().strftime("%Y-%m-%d")
+    raw = dest_dir / f"tracker-{day}.db"
+    src, dst = sqlite3.connect(DB_PATH), sqlite3.connect(raw)
+    try:
+        src.backup(dst)
+    finally:
+        src.close()
+        dst.close()
+    target = raw.with_suffix(".db.gz")
+    with open(raw, "rb") as fin, gzip.open(target, "wb", compresslevel=6) as fout:
+        shutil.copyfileobj(fin, fout)
+    raw.unlink()
+    for old in sorted(dest_dir.glob("tracker-*.db.gz"))[:-keep]:
+        old.unlink()
+    return target
+
+
 def now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
@@ -106,7 +134,7 @@ EXTRA_COLUMNS = {
         "language": "TEXT",
         "scored_at": "TEXT",
         "score_model": "TEXT",
-        "seen_at": "TEXT",           # set aside from Triage as low-score (db.seed_seen)
+        "seen_at": "TEXT",           # unused for now: Triage never marks jobs as seen
         "score_parts": "TEXT",       # JSON: the model's role/level/profile ratings (0-10)
         "matches": "TEXT",           # JSON list: short reasons it fits
         "concerns": "TEXT",          # JSON list: short concerns
@@ -179,17 +207,6 @@ def companies_dataframe() -> pd.DataFrame:
 def update_company_domain(company_id: str, domain: str | None) -> None:
     with connect() as conn:
         conn.execute("UPDATE companies SET domain = ? WHERE id = ?", (domain or None, company_id))
-
-
-def seed_seen(min_score: int = 55, before: str = "2026-12-03") -> int:
-    """Jobs that scored below `min_score` leave the Triage queue (still in Explore).
-    Opening a job never counts: only Save, Applied and Dismiss do.
-    Run it again once a rescore finishes (uv run python -c "import db; print(db.seed_seen())")."""
-    with connect() as conn:
-        return conn.execute(
-            "UPDATE jobs SET seen_at = ? WHERE seen_at IS NULL AND fit_score < ? AND first_seen < ?",
-            (now(), min_score, before),
-        ).rowcount
 
 
 def update_company_flags(company_id: str, starred: bool, active: bool) -> None:

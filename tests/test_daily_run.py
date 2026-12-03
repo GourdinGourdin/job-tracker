@@ -1,0 +1,164 @@
+"""Behaviour of the daily update: which jobs are kept or cut, how they are
+scored and hidden, and the safety features (retries, backups).
+
+Each language case below is a bug that was fixed by hand once; the test keeps
+it fixed."""
+
+import gzip
+import sqlite3
+
+import pytest
+
+from conftest import model_answer, posting
+
+
+def kept(result, title):
+    return result.job(title)["filtered_reason"] is None
+
+
+# ------------------------------------------------------------- pre-filter
+
+def test_recent_relevant_job_is_kept_and_scored(daily_run):
+    result = daily_run([posting("AI Deployment Strategist")])
+    job = result.job("AI Deployment Strategist")
+    assert job["filtered_reason"] is None
+    assert job["hidden_reason"] is None
+    assert job["fit_score"] == 80  # 10 * (8*0.45 + 9*0.30 + 7*0.25) = 80.5, rounded to 80
+    assert job["status"] == "new" and job["seen_at"] is None
+
+
+def test_job_posted_over_a_month_ago_is_cut(daily_run):
+    result = daily_run([posting("Solutions Engineer", days_old=45)])
+    assert result.job("Solutions Engineer")["filtered_reason"] == "posted over a month ago"
+
+
+def test_senior_titles_are_cut_but_chief_of_staff_is_not(daily_run):
+    result = daily_run([posting("Senior Solutions Engineer"), posting("Chief of Staff")])
+    assert not kept(result, "Senior Solutions Engineer")
+    assert kept(result, "Chief of Staff")
+
+
+def test_work_study_is_cut(daily_run):
+    result = daily_run([posting("Alternance - Data Analyst")])
+    assert not kept(result, "Alternance - Data Analyst")
+
+
+def test_outside_europe_is_cut_but_vie_and_graduate_programmes_are_kept(daily_run):
+    result = daily_run([
+        posting("Solutions Engineer", location="New York, NY"),
+        posting("VIE - Business Analyst", location="Singapore"),
+        posting("Graduate Programme - Strategy", location="New York, NY"),
+    ])
+    assert result.job("Solutions Engineer")["filtered_reason"] == "outside Europe"
+    assert kept(result, "VIE - Business Analyst")
+    assert kept(result, "Graduate Programme - Strategy")
+
+
+# -------------------------------------------------------------- languages
+
+@pytest.mark.parametrize("sentence", [
+    "Fluent German is required for this role.",
+    "You must speak German at C1 level.",
+])
+def test_required_other_language_is_cut(daily_run, sentence):
+    result = daily_run([posting("Customer Success Manager", description=f"About you. {sentence}")])
+    assert result.job("Customer Success Manager")["filtered_reason"] == "requires German"
+
+
+@pytest.mark.parametrize("sentence", [
+    "German is a plus.",
+    "German is not strictly required.",
+    "You need German work rights.",
+    "Candidates must hold German security clearance.",
+    "Fluent French or German is required.",
+    "Fluent German or French required.",
+])
+def test_optional_or_non_language_german_is_kept(daily_run, sentence):
+    result = daily_run([posting("Customer Success Manager", description=f"About you. {sentence}")])
+    assert kept(result, "Customer Success Manager"), result.job("Customer Success Manager")["filtered_reason"]
+
+
+def test_language_in_title_is_cut(daily_run):
+    result = daily_run([posting("Account Manager - Dutch speaking")])
+    assert result.job("Account Manager - Dutch speaking")["filtered_reason"] == "requires Dutch"
+
+
+# ------------------------------------------------------ AI score and hiding
+
+def test_experience_rules_cap_and_hide(daily_run):
+    result = daily_run(
+        [posting("Strategy Associate"), posting("Strategy Manager"), posting("Ops Analyst")],
+        answers={
+            "Strategy Associate": model_answer(years_required=2),
+            "Strategy Manager": model_answer(years_required=3),
+            "Ops Analyst": model_answer(is_tech_ai_data_role=False),
+        },
+    )
+    assert result.job("Strategy Associate")["fit_score"] <= 65
+    assert result.job("Strategy Associate")["hidden_reason"] is None
+    assert result.job("Strategy Manager")["fit_score"] <= 40
+    assert result.job("Strategy Manager")["hidden_reason"] == "asks for 3+ years of experience"
+    assert result.job("Ops Analyst")["hidden_reason"] == "not a tech, AI or data role"
+
+
+def test_cut_jobs_are_not_sent_to_the_model(daily_run):
+    result = daily_run([posting("Head of Sales")])
+    assert result.job("Head of Sales")["fit_score"] is None
+
+
+# ---------------------------------------------------- description cleanup
+
+def test_bullets_written_as_list_paragraphs_stay_on_one_line(daily_run):
+    html = "<p>What you will do:</p><ul><li><p>Deploy AI with clients</p></li><li><p>Run workshops</p></li></ul>"
+    result = daily_run([posting("AI Consultant", html=html)])
+    description = result.job("AI Consultant")["description"]
+    assert "- Deploy AI with clients" in description
+    assert "- Run workshops" in description
+    assert "\n-\n" not in description
+
+
+# ------------------------------------------------------ safety features
+
+def test_a_company_that_fails_once_is_retried(daily_run):
+    calls = {"n": 0}
+
+    def flaky_feed(ats_id):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise ConnectionResetError("Connection reset by peer")
+        return [posting("Solutions Engineer")]
+
+    result = daily_run([], feed=flaky_feed)
+    assert result.stats["companies_ok"] == 1
+    assert result.stats["companies_failed"] == 0
+    assert kept(result, "Solutions Engineer")
+
+
+def test_a_company_that_keeps_failing_keeps_its_jobs_open(daily_run):
+    daily_run([posting("Solutions Engineer")])
+
+    def broken_feed(ats_id):
+        raise TimeoutError("The read operation timed out")
+
+    for _ in range(3):
+        result = daily_run([], feed=broken_feed)
+    assert result.stats["companies_failed"] == 1
+    assert result.job("Solutions Engineer")["closed"] == 0
+
+
+def test_each_run_makes_a_readable_backup_and_keeps_14(daily_run, tracker):
+    backups = tracker / "backups"
+    backups.mkdir()
+    for day in range(1, 16):  # 15 old backups
+        (backups / f"tracker-2026-11-{day:02d}.db.gz").write_bytes(b"old")
+
+    daily_run([posting("Solutions Engineer")])  # the first run backs up an empty database
+    daily_run([posting("Solutions Engineer")])  # the second one backs up the job
+
+    files = sorted(backups.glob("tracker-*.db.gz"))
+    assert len(files) == 14
+    newest = files[-1]
+    restored = tracker / "restored.db"
+    restored.write_bytes(gzip.decompress(newest.read_bytes()))
+    with sqlite3.connect(restored) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM jobs").fetchone()[0] == 1
