@@ -64,6 +64,11 @@ def outside_europe(location: str | None) -> bool:
     return bool(places) and not any(p.continent == "EU" for p in places)
 
 
+def in_us(location: str | None) -> bool:
+    """True when one of the recognised places is in the United States."""
+    return any(p.country == "US" for p in parse_location(location))
+
+
 # Languages other than French and English (English and French names).
 OTHER_LANGUAGES = (
     r"german|deutsch|allemand|spanish|espagnol|italian|italien|dutch|flemish|n[ée]erlandais|portuguese|portugais|"
@@ -129,8 +134,9 @@ def too_old(posted_at) -> bool:
 
 
 def filter_reason(title: str, location: str | None = None, description: str | None = None,
-                  posted_at=None) -> str | None:
-    """Return why a job is filtered out, or None to keep it."""
+                  posted_at=None, *, starred: bool = False) -> str | None:
+    """Return why a job is filtered out, or None to keep it.
+    `starred`: the company is starred, so its US jobs are kept too."""
     if too_old(posted_at):
         return "posted over a month ago"
     if WORK_STUDY.search(title):
@@ -138,7 +144,8 @@ def filter_reason(title: str, location: str | None = None, description: str | No
     title_for_seniority = NOT_SENIOR_PHRASES.sub(" ", title)
     if SENIOR.search(title_for_seniority) and not ENTRY.search(title):
         return "senior title"
-    if outside_europe(location) and not is_vie_or_graduate(title, description):
+    if (outside_europe(location) and not is_vie_or_graduate(title, description)
+            and not (starred and in_us(location))):
         return "outside Europe"
     language = other_language_required(title, description)
     if language:

@@ -78,7 +78,8 @@ def run(log=print) -> dict:
                     note(f"FAILED  {company['name']}: {error}" + ("" if last_try else " (will retry)"))
                     continue
 
-                fetched = [(job, filter_reason(job.title, job.location, job.description, job.posted_at))
+                fetched = [(job, filter_reason(job.title, job.location, job.description, job.posted_at,
+                                                  starred=bool(company["starred"])))
                            for job in jobs]
                 new, closed = db.save_fetched_jobs(company["id"], fetched)
                 db.record_fetch_result(company["id"], ok=True)

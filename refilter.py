@@ -15,10 +15,16 @@ def refilter() -> dict:
     changed = {"removed": 0, "restored": 0}
     with db.connect() as conn:
         rows = conn.execute(
-            "SELECT key, title, location, description, posted_at, status, filtered_reason FROM jobs WHERE closed = 0"
+            """
+            SELECT j.key, j.title, j.location, j.description, j.posted_at, j.status, j.filtered_reason,
+                   c.starred
+            FROM jobs j LEFT JOIN companies c ON c.id = j.company_id
+            WHERE j.closed = 0
+            """
         ).fetchall()
         for row in rows:
-            reason = filter_reason(row["title"], row["location"], row["description"], row["posted_at"])
+            reason = filter_reason(row["title"], row["location"], row["description"], row["posted_at"],
+                                   starred=bool(row["starred"]))
             if row["status"] != "new":
                 reason = None  # your pipeline always wins
             if reason != row["filtered_reason"]:

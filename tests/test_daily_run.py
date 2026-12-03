@@ -9,7 +9,10 @@ import sqlite3
 
 import pytest
 
-from conftest import model_answer, posting
+import db
+import refilter
+import run_daily
+from conftest import COMPANY, model_answer, posting
 
 
 def kept(result, title):
@@ -52,6 +55,32 @@ def test_outside_europe_is_cut_but_vie_and_graduate_programmes_are_kept(daily_ru
     assert result.job("Solutions Engineer")["filtered_reason"] == "outside Europe"
     assert kept(result, "VIE - Business Analyst")
     assert kept(result, "Graduate Programme - Strategy")
+
+
+def test_us_jobs_are_kept_at_a_starred_company(daily_run, monkeypatch):
+    monkeypatch.setattr(run_daily, "load_seed_companies", lambda: [COMPANY.model_copy(update={"starred": True})])
+    result = daily_run([
+        posting("Solutions Engineer", location="New York, NY"),
+        posting("Business Analyst", location="Singapore"),
+    ])
+    assert kept(result, "Solutions Engineer")
+    assert result.job("Solutions Engineer")["fit_score"] is not None
+    # Only the US gets the starred exception.
+    assert result.job("Business Analyst")["filtered_reason"] == "outside Europe"
+
+
+def test_starring_a_company_restores_its_cut_us_jobs(daily_run):
+    us_job = posting("Solutions Engineer", location="San Francisco, CA")
+    result = daily_run([us_job])
+    assert result.job("Solutions Engineer")["filtered_reason"] == "outside Europe"
+
+    db.update_company_flags(COMPANY.id, starred=True, active=True)
+    assert refilter.refilter()["restored"] == 1
+    assert kept(result, "Solutions Engineer")
+
+    # The next run scores it.
+    result = daily_run([us_job])
+    assert result.job("Solutions Engineer")["fit_score"] is not None
 
 
 # -------------------------------------------------------------- languages
