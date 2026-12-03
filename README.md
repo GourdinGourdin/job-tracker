@@ -65,3 +65,11 @@ Open a terminal in this folder (`job-tracker`), then:
 - [x] Milestone 3 (code): AI fit score with Mistral (`scoring.py`). Needs `MISTRAL_API_KEY` in `.env`, an active Mistral plan, and your brief/CV. Test with `uv run python scoring.py --limit 20`
 - [ ] Milestone 4: big tech (Amazon, Microsoft, Google…) and Workday corporates
 - [ ] Milestone 5–8: learning from dismissals, daily schedule, company discovery, full guide
+
+## Tests
+
+```bash
+uv run pytest
+```
+
+They run the whole daily update against a temporary database with fake job feeds and a fake model (no network, no Ollama). Every rule bug fixed so far has a test.

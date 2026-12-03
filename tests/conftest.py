@@ -1,0 +1,82 @@
+"""Test seam 1: the whole daily update, against a temporary database, with
+fake job feeds and a fake model. Nothing touches the network or Ollama.
+
+Usage in a test:
+    result = daily_run([posting("AI Deployment Strategist"), ...])
+    result.job("AI Deployment Strategist")["filtered_reason"]
+"""
+
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+import db
+import run_daily
+import scoring
+from fetchers.base import html_to_text
+from models import Company, Job
+
+COMPANY = Company(id="acme", name="Acme AI", category="startup", ats="fake", ats_id="acme",
+                  careers_url="https://acme.example/careers", domain="acme.example")
+
+
+def posting(title, location="Paris, France", description="Join our team.", days_old=2, html=None):
+    """A job as a feed would return it. `html` goes through the real HTML cleanup."""
+    return Job(
+        ats_job_id=title.lower().replace(" ", "-"), title=title, location=location,
+        url=f"https://acme.example/jobs/{abs(hash(title))}",
+        description=html_to_text(html) if html is not None else description,
+        posted_at=datetime.now(timezone.utc) - timedelta(days=days_old),
+    )
+
+
+def model_answer(**overrides) -> scoring.JobScore:
+    """A plausible model answer for a good-fit job; override any field."""
+    fields = dict(role_match=8, level_match=9, profile_match=7, matches=["AI deployment"], concerns=[],
+                  reason="Good fit.", role_family="customer_facing_tech", contract_type="cdi",
+                  years_required=None, start_date_hint=None, language="en", is_tech_ai_data_role=True)
+    return scoring.JobScore(**{**fields, **overrides})
+
+
+class RunResult:
+    def __init__(self, stats):
+        self.stats = stats
+
+    def job(self, title):
+        with db.connect() as conn:
+            row = conn.execute("SELECT * FROM jobs WHERE title = ?", (title,)).fetchone()
+        assert row is not None, f"no job titled {title!r}"
+        return dict(row)
+
+
+@pytest.fixture
+def tracker(tmp_path, monkeypatch):
+    """Point the app at an empty temporary database and fake the outside world."""
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "tracker.db")
+    monkeypatch.setattr(db, "BACKUP_DIR", tmp_path / "backups")
+    monkeypatch.setattr(run_daily, "RETRY_WAITS", [0])
+    monkeypatch.setattr(run_daily, "load_seed_companies", lambda: [COMPANY])
+    monkeypatch.setattr(scoring, "system_prompt", lambda: "test prompt")
+    monkeypatch.setattr(scoring, "free_model_memory", lambda: None)
+    return tmp_path
+
+
+@pytest.fixture
+def daily_run(tracker, monkeypatch):
+    """Run the daily update with these postings. `answers` maps a title to the
+    fake model's answer for it (default: a good-fit answer)."""
+
+    def run(postings, answers=None, feed=None):
+        answers = answers or {}
+        monkeypatch.setattr(run_daily, "FETCHERS", {"fake": feed or (lambda ats_id: postings)})
+
+        def fake_model(system, user, model=None):
+            title = next(line[len("Title: "):] for line in user.splitlines() if line.startswith("Title: "))
+            if title in answers:
+                return answers[title], 100
+            return model_answer(), 100
+
+        monkeypatch.setattr(scoring, "call_model", fake_model)
+        return RunResult(run_daily.run(log=lambda message: None))
+
+    return run
