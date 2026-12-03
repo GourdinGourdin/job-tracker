@@ -34,7 +34,7 @@ def model_answer(**overrides) -> scoring.JobScore:
     """A plausible model answer for a good-fit job; override any field."""
     fields = dict(role_match=8, level_match=9, profile_match=7, matches=["AI deployment"], concerns=[],
                   reason="Good fit.", role_family="customer_facing_tech", contract_type="cdi",
-                  years_required=None, start_date_hint=None, language="en", is_tech_ai_data_role=True)
+                  years_required=None, start_date_hint=None, start_month="unknown", apply_by=None, language="en", is_tech_ai_data_role=True)
     return scoring.JobScore(**{**fields, **overrides})
 
 

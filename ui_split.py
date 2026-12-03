@@ -113,11 +113,28 @@ def _chips(job) -> list[str]:
         chips.append("VIE / Graduate")
     if pd.notna(job["years_required"]):
         chips.append(f"{int(job['years_required'])} yrs asked")
-    if has(job["start_date_hint"]):
-        chips.append(f"Start: {job['start_date_hint']}")
+    start = _start_chip(job)
+    if start:
+        chips.append(start)
     if has(job["language"]):
         chips.append(str(job["language"]).upper())
     return chips
+
+
+TIMING_WORDS = {"good": "fits", "too_early": "too early", "late": "later than planned"}
+
+
+def _start_chip(job) -> str | None:
+    """'Starts Jan 2027 · too early', 'Starts ASAP · too early', or the posting's own words."""
+    month = job["start_month"]
+    if month == "asap":
+        when = "ASAP"
+    elif has(month) and month != "unknown":
+        when = pd.Timestamp(f"{month}-01").strftime("%b %Y")
+    else:
+        return f"Start: {job['start_date_hint']}" if has(job["start_date_hint"]) else None
+    word = TIMING_WORDS.get(job["start_timing"])
+    return f"Starts {when}" + (f" · {word}" if word else "")
 
 
 def _json_list(text) -> list:

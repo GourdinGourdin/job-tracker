@@ -7,7 +7,7 @@ import streamlit as st
 
 from locations import SUGGESTIONS, matches
 from scoring import CONTRACT_TYPES, ROLE_FAMILIES
-from ui_common import ALL_STATUSES, CATEGORIES, WORK_MODES, load_jobs, merge_groups
+from ui_common import ALL_STATUSES, CATEGORIES, FITS_START_HELP, WORK_MODES, fits_start, load_jobs, merge_groups
 from ui_split import split_view
 
 DATE_WINDOWS = {"Any time": None, "Last 24 hours": 1, "Last 7 days": 7, "Last 30 days": 30}
@@ -26,7 +26,7 @@ FILTER_DEFAULTS = {
     "f_keywords": "", "f_locations": [], "f_companies": [], "f_roles": [], "f_contracts": [],
     "f_types": [], "f_modes": [], "f_min_score": 0, "f_window": "Any time",
     "f_status": "Active", "f_exclude": "", "f_in_description": False,
-    "f_starred": False, "f_show_hidden": False, "f_show_filtered": False, "f_show_closed": False,
+    "f_starred": False, "f_fits_start": False, "f_show_hidden": False, "f_show_filtered": False, "f_show_closed": False,
 }
 
 
@@ -79,6 +79,8 @@ def filter_panel(jobs: pd.DataFrame) -> dict:
                           help="Hide jobs whose title contains any of these words (comma-separated).")
             m7.checkbox("Also search keywords in job descriptions", key="f_in_description")
             m8.checkbox("⭐ Starred companies only", key="f_starred")
+            m8.checkbox("Fits my start date", key="f_fits_start",
+                        help=FITS_START_HELP)
             m8.checkbox("Show jobs hidden by the AI rules", key="f_show_hidden",
                         help="Jobs asking 3+ years, an unwanted contract, or outside tech/AI/data.")
             m8.checkbox("Show jobs removed by the pre-filter", key="f_show_filtered",
@@ -90,7 +92,7 @@ def filter_panel(jobs: pd.DataFrame) -> dict:
 
 
 MORE_FILTER_KEYS = ["f_companies", "f_roles", "f_contracts", "f_types", "f_modes", "f_window",
-                    "f_exclude", "f_in_description", "f_starred", "f_show_hidden", "f_show_filtered",
+                    "f_exclude", "f_in_description", "f_starred", "f_fits_start", "f_show_hidden", "f_show_filtered",
                     "f_show_closed"]
 
 
@@ -137,6 +139,8 @@ def apply_filters(jobs: pd.DataFrame, f: dict) -> pd.DataFrame:
     view = view[view["status"].isin(STATUS_VIEWS[f["f_status"] or "Active"])]
     if f["f_starred"]:
         view = view[view["starred"]]
+    if f["f_fits_start"]:
+        view = view[fits_start(view)]
     return view
 
 

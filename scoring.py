@@ -16,6 +16,7 @@ Where the model runs (set in .env, optional):
 
 import argparse
 import os
+import re
 import time
 from datetime import date
 from pathlib import Path
@@ -23,7 +24,7 @@ from typing import Literal
 
 import httpx
 from dotenv import load_dotenv
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from pypdf import PdfReader
 
 import db
@@ -81,17 +82,58 @@ class JobScore(BaseModel):
     contract_type: Literal["internship", "cdi", "vie", "grad_program", "other", "unknown"]
     years_required: int | None = Field(description="Minimum years of experience required, or null if not stated")
     start_date_hint: str | None = Field(description="Start date if the posting gives one, else null")
+    start_month: str = Field(description='Start month from the posting: "YYYY-MM", "asap" or "unknown"')
+    apply_by: str | None = Field(description="Last day to apply (YYYY-MM-DD) if the posting states one, else null")
     language: Literal["fr", "en", "other"] = Field(description="Language the posting is written in")
     is_tech_ai_data_role: bool
+
+    @field_validator("start_month", mode="before")
+    @classmethod
+    def _normalise_start(cls, value) -> str:
+        """Small models sometimes write "2027-07-01", "ASAP" or "". Keep only
+        "YYYY-MM", "asap" or "unknown"."""
+        text = str(value or "").strip().lower()
+        if text in ("asap", "immediately", "immediate"):
+            return "asap"
+        match = re.fullmatch(r"(\d{4})-(\d{2})(-\d{2})?", text)
+        if match and 1 <= int(match.group(2)) <= 12:
+            return f"{match.group(1)}-{match.group(2)}"
+        return "unknown"
+
+    @field_validator("apply_by", mode="before")
+    @classmethod
+    def _normalise_deadline(cls, value) -> str | None:
+        try:
+            return date.fromisoformat(str(value).strip()[:10]).isoformat() if value else None
+        except ValueError:
+            return None
 
 
 # How much each part counts in the 0-100 score.
 WEIGHTS = {"role_match": 0.45, "level_match": 0.30, "profile_match": 0.25}
+# The months the candidate can start in (first and last, inclusive), and the
+# points a job loses when it starts before that. Such jobs are never hidden.
+START_WINDOW = ("2027-06", "2027-09")
+TOO_EARLY_PENALTY = 10
+
+
+def start_timing(start_month) -> str:
+    """"good" (inside START_WINDOW), "too_early" (before it, or "asap"),
+    "late" (after it) or "unknown" (not stated). Decided here, not by the model."""
+    if start_month == "asap":
+        return "too_early"
+    if not isinstance(start_month, str) or not re.fullmatch(r"\d{4}-\d{2}", start_month):
+        return "unknown"
+    first, last = START_WINDOW
+    if start_month < first:
+        return "too_early"
+    return "good" if start_month <= last else "late"
 
 
 def fit_score(score: JobScore) -> int:
     """The 0-100 score: the three parts weighted, then the hard caps
-    (experience asked, unwanted contract), which a strong match never lifts."""
+    (experience asked, unwanted contract), which a strong match never lifts,
+    then the penalty for a job that starts too early."""
     total = round(10 * sum(getattr(score, part) * weight for part, weight in WEIGHTS.items()))
     if score.years_required is not None and score.years_required >= 3:
         total = min(total, 40)
@@ -99,6 +141,8 @@ def fit_score(score: JobScore) -> int:
         total = min(total, 65)
     if score.contract_type == "other":
         total = min(total, 40)
+    if start_timing(score.start_month) == "too_early":
+        total = max(total - TOO_EARLY_PENALTY, 0)
     return total
 
 
@@ -126,7 +170,13 @@ Rate three parts of the fit, each from 0 to 10. Use the whole scale, including 1
 - role_family: customer_facing_tech (solutions, deployment, pre-sales, technical account management), strategy_ops (BizOps, chief of staff, founder's associate, GTM/revenue ops, programs), finance_investing (corp dev, FP&A, VC/PE), product_ai_build (product manager, AI/data engineer, data analyst, AI consultant), or other.
 - contract_type: internship (about 6 months, which fits an end-of-studies internship), cdi (any permanent full-time role, in any country), vie, grad_program (structured graduate or new-grad programme), other (work-study/alternance, internships of 4 months or less such as summer or winter internships, part-time, freelance, fixed-term contracts), or unknown.
 - years_required: the minimum years of experience the posting asks for, as a number. null if it does not say.
-- start_date_hint: the start date if stated (e.g. "July 2027", "ASAP"), else null.
+- start_date_hint: the start date as the posting words it (e.g. "July 2027", "ASAP", "September"), else null.
+- start_month: when the job starts, as "YYYY-MM", "asap" or "unknown". Use ONLY the posting text, never the candidate's profile or wishes.
+  Examples: "start in July 2027" -> "2027-07". "janvier 2027" -> "2027-01". "6-month internship from February" -> the next February after today, e.g. "2027-02".
+  "Q1 2027" or "early 2027" -> "2027-01". "summer 2027" -> "2027-06". "September intake" -> the next September after today.
+  "ASAP", "immediately", "dès que possible" -> "asap". No start date in the posting -> "unknown" (this is the most common answer).
+- apply_by: the last day to apply, as "YYYY-MM-DD", ONLY if the posting states a closing date or application deadline
+  (e.g. "applications close 15 January 2027" -> "2027-01-15"). Never use the posting date or the start date. null if none is stated (most postings).
 - language: language the posting is written in: fr, en or other.
 - is_tech_ai_data_role: false only for roles clearly outside technology, AI and data that are also outside the candidate's target families (for example HR, legal, recruiting, facilities, office management). Otherwise true.
 """
@@ -292,10 +342,12 @@ def system_prompt() -> str:
                                dismissals=format_dismissals())
 
 
-def jobs_in_priority_order() -> list[dict]:
+def jobs_in_priority_order(rescore: bool = False) -> list[dict]:
     """Jobs waiting for a score, newest posting first. If scoring stops (or
-    old postings get cut meanwhile), the fresh jobs are already scored."""
-    jobs = sorted(db.jobs_to_score(), key=lambda j: j["posted_at"] or "", reverse=True)
+    old postings get cut meanwhile), the fresh jobs are already scored.
+    With `rescore`, the visible jobs that already have a score instead."""
+    rows = db.jobs_to_rescore() if rescore else db.jobs_to_score()
+    jobs = sorted(rows, key=lambda j: j["posted_at"] or "", reverse=True)
     return [dict(j) for j in jobs]
 
 
@@ -306,11 +358,13 @@ def ensure_description(job: dict) -> None:
         db.save_description(job["key"], job["description"])
 
 
-def score_pending(max_jobs: int | None = None, max_minutes: float | None = None, log=print) -> dict:
-    """Score jobs that have no score yet, most promising first. Returns stats."""
+def score_pending(max_jobs: int | None = None, max_minutes: float | None = None, log=print,
+                  rescore: bool = False) -> dict:
+    """Score jobs that have no score yet, most promising first. Returns stats.
+    With `rescore`, score the visible jobs again instead (safe to stop midway)."""
     stats = {"scored": 0, "hidden": 0, "errors": 0, "tokens": 0, "stopped_early": False}
     system = system_prompt()
-    jobs = jobs_in_priority_order()
+    jobs = jobs_in_priority_order(rescore)
     if max_jobs is not None:
         jobs = jobs[:max_jobs]
     log(f"Scoring {len(jobs)} jobs with {MODEL} ({PROVIDER})...")
@@ -428,6 +482,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Score jobs that have no AI score yet.")
     parser.add_argument("--limit", type=int, help="score at most this many jobs")
     parser.add_argument("--minutes", type=float, help="stop after this many minutes")
+    parser.add_argument("--rescore", action="store_true",
+                        help="score the visible jobs again (after a change to the scoring); "
+                             "each keeps its old score until its new one is saved")
     parser.add_argument("--compare", nargs="+", metavar="MODEL",
                         help="compare local models on the same jobs without saving, e.g. "
                              "--compare ministral-3:8b qwen3.5:4b --limit 20")
@@ -436,4 +493,4 @@ if __name__ == "__main__":
     if args.compare:
         compare_models(args.compare, args.limit or 20, ROOT / "model-comparison.md")
     else:
-        score_pending(max_jobs=args.limit, max_minutes=args.minutes)
+        score_pending(max_jobs=args.limit, max_minutes=args.minutes, rescore=args.rescore)

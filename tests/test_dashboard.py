@@ -173,3 +173,60 @@ def test_saving_a_merged_row_saves_every_city_and_counts_once(dashboard):
     app.button(key=f"save_tr_{key_of('Security Engineer - Paris')}").click().run()
     assert [s for t, s in statuses().items() if t.startswith("Security")] == ["saved"] * 3
     assert header(app)["saved"] == 1
+
+
+START_JOBS = [posting("Starts January"), posting("Starts July"), posting("No Start Date")]
+START_ANSWERS = {"Starts January": model_answer(start_month="2027-01"),
+                 "Starts July": model_answer(start_month="2027-07"),
+                 "No Start Date": model_answer(start_month="unknown")}
+
+
+def test_too_early_job_shows_a_chip(dashboard):
+    app = dashboard([posting("Starts January")], {"Starts January": model_answer(start_month="2027-01")})
+    pane = next(m.value for m in app.markdown if 'class="dfit' in m.value)
+    assert "Starts Jan 2027 · too early" in pane
+
+
+def test_fits_my_start_date_filter_in_triage(dashboard):
+    app = dashboard(START_JOBS, START_ANSWERS)
+    assert sorted(triage_titles(app)) == ["No Start Date", "Starts January", "Starts July"]
+    app.toggle(key="triage_fits_start").set_value(True).run()
+    assert sorted(triage_titles(app)) == ["No Start Date", "Starts July"]
+
+
+def open_tab(app, label):
+    app.session_state["main_tab"] = label
+    app.run()
+    assert not app.exception, app.exception
+    return app
+
+
+def test_fits_my_start_date_filter_in_explore(dashboard):
+    app = open_tab(dashboard(START_JOBS, START_ANSWERS), ":material/search: Explore")
+    assert sorted(triage_titles(app)) == ["No Start Date", "Starts January", "Starts July"]
+    app.checkbox(key="f_fits_start").check().run()
+    assert sorted(triage_titles(app)) == ["No Start Date", "Starts July"]
+
+
+def pipeline_cards(app) -> list[str]:
+    return [m.value for m in app.markdown if 'class="pcard' in m.value]
+
+
+def test_pipeline_cards_show_deadlines_nearest_first_and_overdue_in_red(daily_run):
+    deadlines = {"Later Deadline": "2099-03-01", "No Deadline": None,
+                 "Passed Deadline": "2020-01-15", "Near Deadline": "2099-01-10"}
+    daily_run([posting(t) for t in deadlines], {t: model_answer(apply_by=d) for t, d in deadlines.items()})
+    with db.connect() as conn:
+        keys = {row["title"]: row["key"] for row in conn.execute("SELECT key, title FROM jobs")}
+    for title in deadlines:
+        db.set_status(keys[title], "saved")
+    st.cache_data.clear()
+    app = AppTest.from_file(APP, default_timeout=30)
+    app.run()
+    app = open_tab(app, ":material/view_kanban: Pipeline")
+
+    cards = pipeline_cards(app)
+    order = [re.search(r'target="_blank">([^<]+)<', c).group(1) for c in cards]
+    assert order == ["Passed Deadline", "Near Deadline", "Later Deadline", "No Deadline"]
+    assert 'class="pc-next overdue">Deadline passed: 15 Jan 2020' in cards[0]
+    assert "Apply by 10 Jan 2099" in cards[1] and "overdue" not in cards[1]

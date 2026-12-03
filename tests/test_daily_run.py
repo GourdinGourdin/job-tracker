@@ -13,6 +13,7 @@ import pytest
 import db
 import refilter
 import run_daily
+import scoring
 from conftest import COMPANY, model_answer, posting
 
 
@@ -262,3 +263,49 @@ def test_catch_up_waits_while_an_update_is_running(catch_up):
     record_run(hours_ago=26)
     record_run(hours_ago=0.5, finished=False)
     assert not catch_up()
+
+
+# ------------------------------------------------------ start date and deadline
+
+def test_start_date_timing_and_penalty(daily_run):
+    result = daily_run(
+        [posting("Starts January"), posting("Starts July"), posting("No Start Date"), posting("Starts ASAP")],
+        answers={
+            "Starts January": model_answer(start_month="2027-01"),
+            "Starts July": model_answer(start_month="2027-07"),
+            "No Start Date": model_answer(start_month="unknown"),
+            "Starts ASAP": model_answer(start_month="ASAP"),
+        },
+    )
+    assert result.job("Starts July")["fit_score"] == 80      # inside June-September 2027: no change
+    assert result.job("No Start Date")["fit_score"] == 80    # unknown: neutral
+    assert result.job("Starts January")["fit_score"] == 70   # too early: 10 points lower
+    assert result.job("Starts ASAP")["fit_score"] == 70      # ASAP counts as too early
+    assert result.job("Starts January")["start_month"] == "2027-01"
+    assert result.job("Starts ASAP")["start_month"] == "asap"
+    for title in ("Starts January", "Starts ASAP"):
+        assert result.job(title)["hidden_reason"] is None    # never hidden for starting early
+
+
+@pytest.mark.parametrize("answer, expected", [
+    ("2027-01", "too_early"), ("2027-05", "too_early"), ("asap", "too_early"),
+    ("2027-06", "good"), ("2027-09", "good"), ("2027-10", "late"), ("unknown", "unknown"),
+])
+def test_start_timing_window(answer, expected):
+    assert scoring.start_timing(model_answer(start_month=answer).start_month) == expected
+
+
+@pytest.mark.parametrize("raw, stored", [("2027-07-01", "2027-07"), ("", "unknown"), ("July 2027", "unknown"),
+                                         ("2027-13", "unknown"), ("Immediately", "asap")])
+def test_odd_model_start_answers_are_cleaned(raw, stored):
+    assert model_answer(start_month=raw).start_month == stored
+
+
+def test_application_deadline_is_stored(daily_run):
+    result = daily_run(
+        [posting("Graduate Programme - Strategy"), posting("Solutions Engineer")],
+        answers={"Graduate Programme - Strategy": model_answer(apply_by="2027-01-15"),
+                 "Solutions Engineer": model_answer(apply_by="not stated")},
+    )
+    assert result.job("Graduate Programme - Strategy")["apply_by"] == "2027-01-15"
+    assert result.job("Solutions Engineer")["apply_by"] is None
