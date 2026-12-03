@@ -297,6 +297,9 @@ if tab_settings.open:
                     status_box.update(label=f"Done: {stats['jobs_new']} new jobs", state="complete")
 
             st.subheader("AI scoring")
+            from ui_learning import render_calibration, render_rescore_offer  # loads the scorer: only here
+
+            render_rescore_offer()
             p1, p2, p3 = st.columns(3)
             p1.metric("Scored", progress["scored"])
             p2.metric("Waiting", progress["pending"])
@@ -316,6 +319,8 @@ if tab_settings.open:
             if b2.button("Rescore everything", help="Use after editing your brief or CV. Scores every open job again."):
                 db.clear_scores()
                 st.success("All scores cleared. Click Score now, or wait for the next daily run.")
+
+            render_calibration()
 
             st.subheader("Recent runs")
             history = db.runs_dataframe(limit=10)

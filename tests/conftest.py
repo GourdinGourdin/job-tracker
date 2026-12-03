@@ -58,6 +58,7 @@ def tracker(tmp_path, monkeypatch):
     monkeypatch.setattr(run_daily, "RETRY_WAITS", [0])
     monkeypatch.setattr(run_daily, "load_seed_companies", lambda: [COMPANY])
     monkeypatch.setattr(scoring, "system_prompt", lambda: "test prompt")
+    monkeypatch.setattr(scoring, "PROFILE_DIR", tmp_path / "profile")  # never the real profile
     monkeypatch.setattr(scoring, "free_model_memory", lambda: None)
     monkeypatch.setattr(run_daily, "notify", lambda title, message: None)  # never a real notification
     monkeypatch.setattr(run_daily, "start_ollama", lambda: None)
