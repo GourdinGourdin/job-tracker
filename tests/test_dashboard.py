@@ -2,6 +2,7 @@
 temporary database filled by a fake daily run."""
 
 import re
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -10,6 +11,7 @@ from streamlit.testing.v1 import AppTest
 
 import db
 from conftest import model_answer, posting
+from models import Company
 
 APP = str(Path(__file__).parent.parent / "app.py")
 
@@ -230,3 +232,94 @@ def test_pipeline_cards_show_deadlines_nearest_first_and_overdue_in_red(daily_ru
     assert order == ["Passed Deadline", "Near Deadline", "Later Deadline", "No Deadline"]
     assert 'class="pc-next overdue">Deadline passed: 15 Jan 2020' in cards[0]
     assert "Apply by 10 Jan 2099" in cards[1] and "overdue" not in cards[1]
+
+
+# ------------------------------------------- companies to check, company health
+
+def add_manual(company_id, name, last_check=None, active=True):
+    db.add_company(Company(id=company_id, name=name, category="corporate", ats="manual", ats_id=None,
+                           careers_url=f"https://{company_id}.example/careers"))
+    with db.connect() as conn:
+        conn.execute("UPDATE companies SET last_manual_check = ?, active = ? WHERE id = ?",
+                     (last_check, int(active), company_id))
+
+
+def days_ago(days) -> str:
+    return (datetime.now(timezone.utc) - timedelta(days=days)).isoformat(timespec="seconds")
+
+
+def reopen():
+    st.cache_data.clear()
+    app = AppTest.from_file(APP, default_timeout=30)
+    app.run()
+    assert not app.exception, app.exception
+    return app
+
+
+def to_check_label(app) -> str | None:
+    """The header button's text, or None when it isn't shown."""
+    row = next(n for n in app.main.children.values() if getattr(n, "key", None) == "header_row")
+    return next((n.proto.popover.label for n in row.children.values() if n.type == "popover"), None)
+
+
+def test_pill_counts_manual_companies_not_checked_for_14_days(daily_run):
+    daily_run(JOBS, ANSWERS)
+    add_manual("never", "Never Checked")
+    add_manual("old", "Checked Long Ago", last_check=days_ago(20))
+    add_manual("recent", "Checked Last Week", last_check=days_ago(5))
+    add_manual("off", "Not Watched", active=False)
+    assert to_check_label(reopen()) == "2 companies to check"
+
+
+def test_no_pill_when_nothing_is_due(dashboard):
+    assert to_check_label(dashboard(JOBS, ANSWERS)) is None
+
+
+def test_checked_drops_the_count_at_once(daily_run):
+    daily_run(JOBS, ANSWERS)
+    add_manual("google", "Google")
+    add_manual("apple", "Apple")
+    app = reopen()
+    assert to_check_label(app) == "2 companies to check"
+    app.button(key="checked_pill_google").click().run()
+    assert to_check_label(app) == "1 company to check"
+    with db.connect() as conn:
+        assert conn.execute("SELECT last_manual_check FROM companies WHERE id = 'google'").fetchone()[0]
+
+
+def company_rows(app) -> dict[str, dict]:
+    table = next(e for e in app.get("dataframe") if e.key == "companies_editor")
+    return {row["Name"]: row for row in table.value.to_dict("records")}
+
+
+def test_company_health_columns(dashboard):
+    app = open_tab(dashboard(JOBS, ANSWERS), ":material/settings: Settings")
+    acme = company_rows(app)["Acme AI"]
+    # 5 open; "Senior Product Manager" is cut by the rules; only "Strong Fit Role" scored 70+.
+    assert (acme["Open jobs"], acme["Kept"], acme["Strong"], acme["Failed runs in a row"]) == (5, 4, 1, 0)
+    assert acme["Last fetch OK"] is not None and acme["Status"] == "OK"
+    for editable in ("starred", "active", "domain"):
+        assert editable in acme
+
+
+def test_company_with_no_relevant_job_in_30_days_is_flagged(daily_run):
+    daily_run([posting("Weak Fit Role")], {"Weak Fit Role": model_answer(role_match=1, level_match=2, profile_match=1)})
+    app = open_tab(reopen(), ":material/settings: Settings")
+    assert company_rows(app)["Acme AI"]["Status"] == "💤 Nothing relevant in 30 days"
+
+
+def test_a_relevant_job_older_than_30_days_still_flags_the_company(daily_run):
+    daily_run(JOBS, ANSWERS)
+    with db.connect() as conn:
+        conn.execute("UPDATE jobs SET first_seen = ?", (days_ago(40),))
+    app = open_tab(reopen(), ":material/settings: Settings")
+    assert company_rows(app)["Acme AI"]["Status"].startswith("💤")
+
+
+def test_failing_feed_shows_its_streak(dashboard):
+    def broken_feed(ats_id):
+        raise TimeoutError("The read operation timed out")
+
+    app = open_tab(dashboard([], feed=broken_feed), ":material/settings: Settings")
+    acme = company_rows(app)["Acme AI"]
+    assert acme["Failed runs in a row"] == 1 and acme["Status"] == "Failed last run"

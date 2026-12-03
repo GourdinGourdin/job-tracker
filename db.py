@@ -12,7 +12,7 @@ import shutil
 import json
 import sqlite3
 from collections.abc import Iterable
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pandas as pd
@@ -144,6 +144,7 @@ EXTRA_COLUMNS = {
     },
     "companies": {
         "domain": "TEXT",            # e.g. mistral.ai, used for the logo
+        "last_ok_at": "TEXT",        # time of the last fetch that worked
     },
     "runs": {
         "jobs_scored": "INTEGER DEFAULT 0",
@@ -208,6 +209,36 @@ def companies_dataframe() -> pd.DataFrame:
         )
 
 
+# A "relevant" job: passed the rules and scored at least this. Same bar as the
+# Triage low-score shelf (ui_common.SHELF_SCORE).
+RELEVANT_SCORE = 55
+QUIET_DAYS = 30
+
+
+def company_health() -> pd.DataFrame:
+    """One row per company: open jobs, kept (passed the rules), strong (70+, not
+    hidden), last successful fetch, fail streak, and the newest relevant job
+    (kept, scored RELEVANT_SCORE+) seen in the last QUIET_DAYS days."""
+    since = (datetime.now(timezone.utc) - timedelta(days=QUIET_DAYS)).isoformat(timespec="seconds")
+    with connect() as conn:
+        return pd.read_sql_query(
+            """
+            SELECT c.*,
+                   COALESCE(c.last_ok_at, CASE WHEN c.last_fetch_ok = 1 THEN c.last_fetch_at END) AS last_success,
+                   COALESCE(SUM(j.closed = 0), 0) AS open_jobs,
+                   COALESCE(SUM(j.closed = 0 AND j.filtered_reason IS NULL), 0) AS kept,
+                   COALESCE(SUM(j.closed = 0 AND j.filtered_reason IS NULL AND j.hidden_reason IS NULL
+                                AND j.fit_score >= 70 AND j.status != 'dismissed'), 0) AS strong,
+                   COALESCE(SUM(j.filtered_reason IS NULL AND j.hidden_reason IS NULL
+                                AND j.fit_score >= ? AND j.first_seen >= ?), 0)
+                       AS relevant_recent
+            FROM companies c LEFT JOIN jobs j ON j.company_id = c.id
+            GROUP BY c.id ORDER BY c.name
+            """,
+            conn, params=(RELEVANT_SCORE, since),
+        )
+
+
 def update_company_domain(company_id: str, domain: str | None) -> None:
     with connect() as conn:
         conn.execute("UPDATE companies SET domain = ? WHERE id = ?", (domain or None, company_id))
@@ -230,8 +261,9 @@ def record_fetch_result(company_id: str, ok: bool, error: str | None = None) -> 
     with connect() as conn:
         if ok:
             conn.execute(
-                "UPDATE companies SET last_fetch_at = ?, last_fetch_ok = 1, last_error = NULL, fail_streak = 0 WHERE id = ?",
-                (now(), company_id),
+                "UPDATE companies SET last_fetch_at = ?, last_ok_at = ?, last_fetch_ok = 1, last_error = NULL,"
+                " fail_streak = 0 WHERE id = ?",
+                (now(), now(), company_id),
             )
         else:
             conn.execute(

@@ -18,8 +18,10 @@ import streamlit as st
 import db
 from fetchers import FETCHERS
 from models import Company
-from ui_common import (CATEGORIES, FITS_START_HELP, below_shelf, days_since, fits_start, header_counts, inject_css,
-                       load_jobs, logo_url, merge_groups, search_jobs, triage_queue)
+from ui_common import (CATEGORIES, FITS_START_HELP, below_shelf, fits_start, header_counts, inject_css,
+                       load_jobs, merge_groups, search_jobs, triage_queue)
+from ui_companies import (HEALTH_COLUMNS, HEALTH_READ_ONLY, health_table, manual_check_list, manual_companies,
+                          to_check_button)
 from ui_jobs import render_jobs_tab
 from ui_pipeline import render_pipeline_tab
 from ui_split import split_view
@@ -55,12 +57,14 @@ queue = triage_queue(all_jobs, include_low=True)  # Triage applies the low-score
 pills = "".join(f'<div class="stat{" accent" if i == 0 else ""}"><b>{value:,}</b><span>{label}</span></div>'
                 for i, (value, label) in enumerate(header_counts(all_jobs)))
 scoring_note = f" · {to_score:,} jobs waiting for a score" if to_score else ""
-st.markdown(
-    f'<div class="app-header"><div><div class="app-title">🎯 Job Tracker</div>'
-    f'<div class="app-sub">{last_update_html(db.last_finished_run())} · {len(db.active_companies())} companies watched{scoring_note}</div></div>'
-    f'<div class="stats">{pills}</div></div>',
-    unsafe_allow_html=True,
-)
+with st.container(horizontal=True, vertical_alignment="bottom", gap="small", key="header_row"):
+    st.markdown(
+        f'<div class="app-header"><div><div class="app-title">🎯 Job Tracker</div>'
+        f'<div class="app-sub">{last_update_html(db.last_finished_run())} · {len(db.active_companies())} companies watched{scoring_note}</div></div>'
+        f'<div class="stats">{pills}</div></div>',
+        unsafe_allow_html=True,
+    )
+    to_check_button(db.companies_dataframe())
 
 # on_change="rerun" makes tabs lazy: only the open tab runs (faster).
 tab_triage, tab_pipeline, tab_explore, tab_settings = st.tabs(
@@ -185,44 +189,14 @@ if tab_settings.open:
         tab_profile, tab_companies = st.tabs([":material/person: Profile & scoring", ":material/apartment: Companies"])
 
     with tab_companies:
-        companies = db.companies_dataframe()
-
-        def feed_status(row) -> str:
-            if row["ats"] == "manual":
-                return "Manual check"
-            if row["fail_streak"] >= 3:
-                return "⚠️ Feed broken"
-            if row["last_fetch_ok"] == 0:
-                return "Failed last run"
-            if row["last_fetch_ok"] == 1:
-                return "OK"
-            return "Not fetched yet"
-
+        companies = db.company_health()
         st.subheader("Watched companies")
-        company_table = pd.DataFrame({
-            "id": companies["id"],
-            "starred": companies["starred"].astype(bool),
-            "active": companies["active"].astype(bool),
-            "Logo": companies["domain"].map(logo_url),
-            "Name": companies["name"],
-            "domain": companies["domain"],
-            "Type": companies["category"].map(CATEGORIES),
-            "Job system": companies["ats"],
-            "Open jobs": companies["open_jobs"],
-            "Feed": companies.apply(feed_status, axis=1),
-            "Careers page": companies["careers_url"],
-        })
+        st.caption("Click a column name to sort. Hover a column name to see what it counts.")
+        company_table = health_table(companies)
         st.data_editor(
             company_table,
-            column_config={
-                "id": None,
-                "starred": st.column_config.CheckboxColumn("⭐", help="Always shown, with a star badge"),
-                "active": st.column_config.CheckboxColumn("Watch", help="Untick to stop watching"),
-                "Logo": st.column_config.ImageColumn("", width=40),
-                "domain": st.column_config.TextColumn("Website", help="e.g. mistral.ai. Used for the logo."),
-                "Careers page": st.column_config.LinkColumn(display_text="Open ↗"),
-            },
-            disabled=["Logo", "Name", "Type", "Job system", "Open jobs", "Feed", "Careers page"],
+            column_config=HEALTH_COLUMNS,
+            disabled=HEALTH_READ_ONLY,
             hide_index=True,
             width="stretch",
             height=420,
@@ -242,20 +216,10 @@ if tab_settings.open:
             st.success("Saved.")
             st.rerun()
 
-        st.subheader("Check manually")
-        st.caption("These career sites have no feed the tool can read yet. Open them now and then, "
-                   "then click Checked so you know when you last looked.")
-        manual = companies[(companies["ats"] == "manual") & (companies["active"] == 1)].copy()
-        manual["days"] = manual["last_manual_check"].map(days_since)
-        manual = manual.sort_values("days", ascending=False, na_position="first")
-        for _, row in manual.iterrows():
-            a, b, c, d = st.columns([3, 2, 2, 1])
-            a.write(f"**{row['name']}** · {CATEGORIES.get(row['category'], row['category'])}")
-            b.link_button("Careers page ↗", row["careers_url"])
-            c.write("Never checked" if pd.isna(row["days"]) else f"Checked {int(row['days'])} days ago")
-            if d.button("Checked", key=f"checked_{row['id']}"):
-                db.mark_manual_check(row["id"])
-                st.rerun()
+        st.subheader("Check by hand")
+        st.caption("These careers sites have no feed the tool can read. Open them now and then, then click "
+                   "Checked. The ones due for a look also appear under the button at the top of the page.")
+        manual_check_list(manual_companies(companies), "settings")
 
         st.subheader("Add a company")
         with st.form("add_company", clear_on_submit=True):

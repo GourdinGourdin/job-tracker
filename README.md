@@ -41,7 +41,8 @@ Open a terminal in this folder (`job-tracker`), then:
 - **Triage**: jobs you haven't opened yet, best fit first. Click one, then Save or Dismiss (with an optional reason, which teaches the AI scoring) and the next one opens.
 - **Pipeline**: your saved and applied jobs as a board (Saved → Applied → Interview). → moves a card on.
 - **Explore**: every job, with filters.
-- **Settings**: your CV and brief, scoring, the company list (with each company's website for its logo).
+- **Settings**: your CV and brief, scoring, the company list (with each company's website for its logo) and its health: open, kept and strong jobs, the last fetch that worked, failed runs in a row, and a 💤 flag for companies with no relevant job in 30 days.
+- **Companies to check** (top right): careers sites with no feed, not looked at for 14 days. Open one, then click Checked.
 
 ## Files
 
@@ -51,6 +52,7 @@ Open a terminal in this folder (`job-tracker`), then:
 | `ui_split.py` | The job list + detail pane used by Triage, Explore and Pipeline |
 | `ui_jobs.py` | Explore: filters |
 | `ui_pipeline.py` | Pipeline board |
+| `ui_companies.py` | Companies to check (header) and the company health table (Settings) |
 | `ui_common.py` | Shared helpers and styles |
 | `scoring.py` | AI fit score with a local model (Ollama) |
 | `refilter.py` | Re-applies the title/location rules after you change `prefilter.py` |
