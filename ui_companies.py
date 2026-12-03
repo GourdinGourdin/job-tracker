@@ -56,6 +56,8 @@ def health_flag(row) -> str:
     """Short status: feed problems first, then "nothing relevant lately"."""
     if row["ats"] == "manual":
         return "Checked by hand"
+    if row["ats"] == "imported":
+        return "Added from links"
     if row["fail_streak"] >= 3:
         return "⚠️ Feed broken"
     if row["last_fetch_ok"] == 0:

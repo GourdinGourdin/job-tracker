@@ -444,6 +444,17 @@ def score_pending(max_jobs: int | None = None, max_minutes: float | None = None,
     return stats
 
 
+def score_job(key: str) -> int:
+    """Score one job now (a job you added from a link) and save it. Returns its
+    0-100 score. Leaves the model loaded: a running batch may still need it."""
+    job = dict(db.job_to_score(key))
+    ensure_description(job)
+    score, _ = call_model(system_prompt(), job_prompt(job))
+    total = fit_score(score)
+    db.save_score(key, {**score.model_dump(), "fit_score": total}, hide_reason(score), MODEL)
+    return total
+
+
 def free_model_memory() -> None:
     """Unload the local model now (frees ~6 GB of RAM) instead of after keep_alive."""
     if PROVIDER != "ollama":

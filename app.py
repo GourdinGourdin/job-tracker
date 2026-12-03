@@ -22,6 +22,7 @@ from ui_common import (CATEGORIES, FITS_START_HELP, below_shelf, fits_start, hea
                        load_jobs, merge_groups, search_jobs, triage_queue)
 from ui_companies import (HEALTH_COLUMNS, HEALTH_READ_ONLY, health_table, manual_check_list, manual_companies,
                           to_check_button)
+from ui_add import add_job_popover, show_added_job
 from ui_jobs import render_jobs_tab
 from ui_pipeline import render_pipeline_tab
 from ui_split import split_view
@@ -60,7 +61,7 @@ scoring_note = f" · {to_score:,} jobs waiting for a score" if to_score else ""
 with st.container(horizontal=True, vertical_alignment="bottom", gap="small", key="header_row"):
     st.markdown(
         f'<div class="app-header"><div><div class="app-title">🎯 Job Tracker</div>'
-        f'<div class="app-sub">{last_update_html(db.last_finished_run())} · {len(db.active_companies())} companies watched{scoring_note}</div></div>'
+        f'<div class="app-sub">{last_update_html(db.last_finished_run())} · {sum(c['ats'] != 'imported' for c in db.active_companies())} companies watched{scoring_note}</div></div>'
         f'<div class="stats">{pills}</div></div>',
         unsafe_allow_html=True,
     )
@@ -90,7 +91,9 @@ def caught_up():
     st.markdown(f'<div class="empty"><div class="empty-big">All caught up ✓</div>'
                 f'<div>{fetched_ago(last_run)}. The next update runs automatically tomorrow at 07:30.</div></div>',
                 unsafe_allow_html=True)
-    update_jobs_button("update_caught_up")
+    with st.container(horizontal=True, gap="small"):
+        update_jobs_button("update_caught_up")
+        add_job_popover("caught_up")
     saved = merge_groups(all_jobs[(all_jobs["status"] == "saved") & (all_jobs["closed"] == 0)])
     if len(saved):
         st.markdown("**Saved but not applied yet**, best fit first:")
@@ -101,6 +104,7 @@ def caught_up():
 
 if tab_triage.open:
     with tab_triage:
+        show_added_job()  # a job you just added: say so and select it
         # The list is frozen when you open it, so jobs don't jump around while
         # you work. Refresh picks up jobs that arrived since.
         # It holds every posting, so a job listed in several cities stays one row.
@@ -152,6 +156,7 @@ if tab_triage.open:
                 st.toggle("Fits my start date", key="triage_fits_start",
                           help=FITS_START_HELP)
                 st.space("stretch")
+                add_job_popover("toolbar")
                 if st.button(f"Refresh · {arrived} new" if arrived else "Refresh", icon=":material/sync:",
                              type="tertiary", key="triage_refresh",
                              help="Rebuild the list: drops what you've handled, adds new jobs."):
