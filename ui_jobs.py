@@ -8,7 +8,7 @@ import streamlit as st
 from locations import SUGGESTIONS, matches
 from scoring import CONTRACT_TYPES, ROLE_FAMILIES
 from ui_common import ALL_STATUSES, CATEGORIES, FITS_START_HELP, WORK_MODES, fits_start, load_jobs, merge_groups
-from ui_split import split_view
+from ui_split import split_view, undo_bar
 
 DATE_WINDOWS = {"Any time": None, "Last 24 hours": 1, "Last 7 days": 7, "Last 30 days": 30}
 # One click picks which part of your pipeline you see.
@@ -164,6 +164,7 @@ def render_jobs_tab():
     if hidden:
         parts.append(f"{hidden:,} more hidden by the AI rules (see More filters)")
     bar.caption(" · ".join(p for p in parts if not p.startswith("0 ")))
+    undo_bar("ex")  # "Dismissed: ... [Undo]" for 10 seconds after a Dismiss
 
     if view.empty:
         st.info("No job matches these filters. Try removing one, or click Reset.")

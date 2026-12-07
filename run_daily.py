@@ -7,7 +7,8 @@ update is over 20 hours old, e.g. when the Mac slept through 07:30.
 See launchd/.)
 
 Steps:
-  0. back up the database (backups/, newest 14 kept)
+  0. back up the database (backups/, newest 14 kept) and delete daily logs
+     over 30 days old (logs/daily-YYYY-MM-DD.log; each run also writes there)
   1. load the company list (data/companies.yaml) into the database
   2. download each company's current postings (several companies at a time)
   3. apply the cheap pre-filter to each job
@@ -17,6 +18,7 @@ Steps:
 """
 
 import argparse
+import re
 import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -49,6 +51,10 @@ CATCH_UP_AFTER_HOURS = 20
 # ...and not if another update started less than this ago and is still going.
 RUN_MAX_HOURS = 3
 DASHBOARD_URL = "http://localhost:8501"
+# Each run also writes its log to logs/daily-YYYY-MM-DD.log; those older than this are deleted.
+LOG_DIR = Path(__file__).parent / "logs"
+LOGS_KEPT_DAYS = 30
+DAILY_LOG = re.compile(r"daily-(\d{4}-\d{2}-\d{2})\.log")
 
 
 def load_seed_companies() -> list[Company]:
@@ -92,7 +98,44 @@ def notify_strong_new_jobs(run_started_at: str, log=print) -> None:
         log(f"Notification FAILED: {error}")
 
 
+def delete_old_daily_logs(log=print) -> None:
+    """Delete logs/daily-YYYY-MM-DD.log files older than LOGS_KEPT_DAYS (by the date in
+    the name). Any other file in logs/ (daily.log, dashboard.log...) is never touched."""
+    if not LOG_DIR.is_dir():
+        return
+    cutoff = datetime.now().date() - timedelta(days=LOGS_KEPT_DAYS)
+    for path in LOG_DIR.iterdir():
+        match = DAILY_LOG.fullmatch(path.name)
+        if not match or not path.is_file():
+            continue
+        try:
+            day = datetime.strptime(match.group(1), "%Y-%m-%d").date()
+        except ValueError:
+            continue
+        if day < cutoff:
+            path.unlink()
+            log(f"Old log deleted: {path.name}")
+
+
+def with_daily_log(log):
+    """`log`, plus a copy of every message in today's logs/daily-YYYY-MM-DD.log."""
+    def both(message: str) -> None:
+        log(message)
+        try:  # a log file problem must not fail the update
+            LOG_DIR.mkdir(parents=True, exist_ok=True)
+            with open(LOG_DIR / f"daily-{datetime.now():%Y-%m-%d}.log", "a") as file:
+                file.write(f"{datetime.now():%H:%M:%S} {message}\n")
+        except OSError:
+            pass
+    return both
+
+
 def run(log=print) -> dict:
+    log = with_daily_log(log)
+    try:
+        delete_old_daily_logs(log)
+    except OSError as error:
+        log(f"Old log cleanup FAILED: {error}")
     db.init_db()
     try:  # a failed backup must not stop the update
         log(f"Backup: {db.backup().name}")

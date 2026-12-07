@@ -55,6 +55,7 @@ def tracker(tmp_path, monkeypatch):
     """Point the app at an empty temporary database and fake the outside world."""
     monkeypatch.setattr(db, "DB_PATH", tmp_path / "tracker.db")
     monkeypatch.setattr(db, "BACKUP_DIR", tmp_path / "backups")
+    monkeypatch.setattr(run_daily, "LOG_DIR", tmp_path / "logs")  # never the real logs/
     monkeypatch.setattr(run_daily, "RETRY_WAITS", [0])
     monkeypatch.setattr(run_daily, "load_seed_companies", lambda: [COMPANY])
     monkeypatch.setattr(scoring, "system_prompt", lambda: "test prompt")

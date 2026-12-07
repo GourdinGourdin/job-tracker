@@ -25,7 +25,7 @@ from ui_companies import (HEALTH_COLUMNS, HEALTH_READ_ONLY, health_table, manual
 from ui_add import add_job_popover, show_added_job
 from ui_jobs import render_jobs_tab
 from ui_pipeline import render_pipeline_tab
-from ui_split import split_view
+from ui_split import split_view, undo_bar
 from ui_status import last_update_html
 
 st.set_page_config(page_title="Job Tracker", page_icon="🎯", layout="wide")
@@ -105,6 +105,7 @@ def caught_up():
 if tab_triage.open:
     with tab_triage:
         show_added_job()  # a job you just added: say so and select it
+        undo_bar("tr")  # "Dismissed: ... [Undo]" for 10 seconds after a Dismiss
         # The list is frozen when you open it, so jobs don't jump around while
         # you work. Refresh picks up jobs that arrived since.
         # It holds every posting, so a job listed in several cities stays one row.

@@ -435,6 +435,24 @@ def set_status(keys: str | Iterable[str], status: str, dismiss_reason: str | Non
         )
 
 
+def status_snapshot(keys: str | Iterable[str]) -> list[dict]:
+    """Each job's status fields as they are now, to put back with restore_status (Undo)."""
+    keys = _keys(keys)
+    marks = ", ".join("?" * len(keys))
+    with connect() as conn:
+        rows = conn.execute(
+            f"SELECT key, status, status_updated_at, dismiss_reason FROM jobs WHERE key IN ({marks})", keys)
+        return [dict(row) for row in rows]
+
+
+def restore_status(snapshot: list[dict]) -> None:
+    """Put back the status fields saved by status_snapshot."""
+    with connect() as conn:
+        conn.executemany(
+            "UPDATE jobs SET status = :status, status_updated_at = :status_updated_at, "
+            "dismiss_reason = :dismiss_reason WHERE key = :key", snapshot)
+
+
 APPLICATION_FIELDS = ("status", "applied_at", "contact", "contact_role", "contact_how", "follow_up_date",
                       "notes", "next_step", "next_step_date")
 

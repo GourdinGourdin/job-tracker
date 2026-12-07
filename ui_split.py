@@ -13,6 +13,7 @@ and its "current job" never mix with the other view's.
 import html
 import json
 import re
+import time
 from datetime import date
 
 import pandas as pd
@@ -28,6 +29,8 @@ from ui_common import (ALL_STATUSES, CATEGORIES, DISMISS_REASONS, PIPELINE_STATU
 LIST_PAGE = 25
 PANE_HEIGHT = 620
 STATUS_DONE = {"saved": "Saved", "applied": "Applied", "dismissed": "Dismissed", "new": "Restored"}
+UNDO_SECONDS = 10
+_clock = time.monotonic  # tests replace it to make time pass
 
 
 # ------------------------------------------------------------------- state
@@ -38,11 +41,46 @@ def _go(prefix: str, key: str):
 
 def _act(prefix: str, job_keys, title: str, status: str, reason: str | None, next_key: str | None):
     """`job_keys`: one key, or every posting of a job listed in several cities."""
+    if status == "dismissed":  # remember the job as it was, for the Undo button
+        st.session_state[f"undo_{prefix}_job"] = {
+            "snapshot": db.status_snapshot(job_keys), "title": title,
+            "key": st.session_state.get(f"{prefix}_cur"), "until": _clock() + UNDO_SECONDS}
     db.set_status(job_keys, status, dismiss_reason=reason)
     bump_data()
     st.session_state.toast = f"{STATUS_DONE.get(status, STATUS_LABELS.get(status, status))}: {title}"
     if next_key:
         st.session_state[f"{prefix}_cur"] = next_key
+
+
+def _undo(prefix: str):
+    pending = st.session_state.pop(f"undo_{prefix}_job", None)
+    if not pending:
+        return
+    db.restore_status(pending["snapshot"])
+    bump_data()
+    st.session_state.toast = f"Back: {pending['title']}"
+    if pending["key"]:
+        st.session_state[f"{prefix}_cur"] = pending["key"]
+
+
+@st.fragment(run_every=1)
+def undo_bar(prefix: str):
+    """'Dismissed: <job>  [Undo]' for UNDO_SECONDS after a Dismiss. Ticks every second
+    on its own, and reruns the whole page once the time is up so the ticking stops."""
+    pending = st.session_state.get(f"undo_{prefix}_job")
+    if not pending:
+        return
+    left = pending["until"] - _clock()
+    if left <= 0:
+        st.session_state.pop(f"undo_{prefix}_job", None)
+        st.rerun(scope="app")
+    with st.container(horizontal=True, vertical_alignment="center", gap="small", key=f"undobar_{prefix}"):
+        st.markdown(f'<span class="undo-text">Dismissed: {html.escape(pending["title"])}</span>',
+                    unsafe_allow_html=True)
+        if st.button(f"Undo ({int(left + 0.999)}s)", icon=":material/undo:", key=f"undo_{prefix}",
+                     type="tertiary"):
+            _undo(prefix)
+            st.rerun(scope="app")  # a click inside a fragment would otherwise redraw only the bar
 
 
 def _save_pipeline(job_keys, form_key: str):

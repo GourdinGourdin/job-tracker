@@ -323,3 +323,50 @@ def test_failing_feed_shows_its_streak(dashboard):
     app = open_tab(dashboard([], feed=broken_feed), ":material/settings: Settings")
     acme = company_rows(app)["Acme AI"]
     assert acme["Failed runs in a row"] == 1 and acme["Status"] == "Failed last run"
+
+
+# ------------------------------------------------------------ undo dismiss
+
+def test_undo_after_dismiss_restores_the_job_and_its_reason(dashboard):
+    app = dashboard(JOBS, ANSWERS)
+    key = key_of("Strong Fit Role")
+    app.button(key=f"why0_tr_{key}").click().run()  # dismissed with a reason
+    assert statuses()["Strong Fit Role"] == "dismissed"
+    assert "gone" in row_of(app, "Strong Fit Role")  # struck through in the list
+
+    app.button(key="undo_tr").click().run()
+    assert not app.exception, app.exception
+    assert statuses()["Strong Fit Role"] == "new"
+    with db.connect() as conn:
+        assert conn.execute("SELECT dismiss_reason FROM jobs WHERE key = ?", (key,)).fetchone()[0] is None
+    assert "gone" not in row_of(app, "Strong Fit Role")
+    assert header(app)["to triage"] == 2
+    assert not [b for b in app.button if b.key == "undo_tr"]  # used up
+
+
+def test_undo_also_restores_a_saved_job_dismissed_in_explore(dashboard):
+    app = dashboard(JOBS, ANSWERS)
+    key = key_of("Decent Fit Role")
+    db.set_status(key, "saved")
+    app = open_tab(app, ":material/search: Explore")
+    app.session_state["ex_cur"] = key
+    app.run()
+    app.button(key=f"dismiss_ex_{key}").click().run()
+    assert statuses()["Decent Fit Role"] == "dismissed"
+    app.button(key="undo_ex").click().run()
+    assert statuses()["Decent Fit Role"] == "saved"
+
+
+def test_undo_disappears_after_10_seconds(dashboard, monkeypatch):
+    import ui_split
+    clock = [1000.0]
+    monkeypatch.setattr(ui_split, "_clock", lambda: clock[0])
+    app = dashboard(JOBS, ANSWERS)
+    app.button(key=f"dismiss_tr_{key_of('Strong Fit Role')}").click().run()
+    clock[0] += 9
+    app.run()
+    assert [b for b in app.button if b.key == "undo_tr"]
+    clock[0] += 2
+    app.run()
+    assert not [b for b in app.button if b.key == "undo_tr"]
+    assert statuses()["Strong Fit Role"] == "dismissed"
