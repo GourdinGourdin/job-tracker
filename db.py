@@ -97,6 +97,13 @@ CREATE TABLE IF NOT EXISTS tasks (
     pid         INTEGER,
     total       INTEGER
 );
+
+-- Your dashboard choices that must survive a restart (theme, Explore presets...).
+-- The value is JSON.
+CREATE TABLE IF NOT EXISTS settings (
+    name  TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
 """
 
 
@@ -645,6 +652,24 @@ def recent_score_times(limit: int = 200) -> list[str]:
 def count_scored_since(iso_time: str) -> int:
     with connect() as conn:
         return conn.execute("SELECT COUNT(*) FROM jobs WHERE scored_at >= ?", (iso_time,)).fetchone()[0]
+
+
+# ----------------------------------------------------------------- settings
+
+def get_setting(name: str, default=None):
+    with connect() as conn:
+        row = conn.execute("SELECT value FROM settings WHERE name = ?", (name,)).fetchone()
+    if row is None:
+        return default
+    try:
+        return json.loads(row["value"])
+    except ValueError:
+        return default
+
+
+def set_setting(name: str, value) -> None:
+    with connect() as conn:
+        conn.execute("INSERT OR REPLACE INTO settings (name, value) VALUES (?, ?)", (name, json.dumps(value)))
 
 
 # ------------------------------------------------------- background tasks

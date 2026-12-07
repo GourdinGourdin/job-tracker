@@ -5,6 +5,7 @@ import re
 import pandas as pd
 import streamlit as st
 
+import db
 from locations import SUGGESTIONS, matches
 from scoring import CONTRACT_TYPES, ROLE_FAMILIES
 from ui_common import ALL_STATUSES, CATEGORIES, FITS_START_HELP, WORK_MODES, fits_start, load_jobs, merge_groups
@@ -35,6 +36,70 @@ def reset_filters():
         st.session_state[key] = value
 
 
+# --------------------------------------------------------------- presets
+
+# One click sets these filters (every other filter goes back to its default).
+BUILT_IN_PRESETS = [
+    {"name": "Strong & fits start", "filters": {"f_min_score": 70, "f_fits_start": True}},
+    {"name": "Paris AI roles", "filters": {"f_locations": ["Paris"], "f_roles": ["Product & AI build"]}},
+    {"name": "New this week", "filters": {"f_window": "Last 7 days", "f_status": "To review"}},
+    {"name": "Saved, to apply", "filters": {"f_status": "Saved"}},
+]
+PRESETS_SETTING = "explore_presets"  # your own presets, kept in the database
+
+
+def user_presets() -> list[dict]:
+    presets = db.get_setting(PRESETS_SETTING, [])
+    return [p for p in presets if isinstance(p, dict) and p.get("name") and isinstance(p.get("filters"), dict)]
+
+
+def apply_preset(filters: dict):
+    reset_filters()
+    for key, value in filters.items():
+        if key in FILTER_DEFAULTS:
+            st.session_state[key] = value
+
+
+def save_preset():
+    name = (st.session_state.get("preset_name") or "").strip()
+    if not name:
+        st.session_state.toast = "Give the preset a name first"
+        return
+    filters = {k: st.session_state[k] for k, v in FILTER_DEFAULTS.items() if st.session_state.get(k, v) != v}
+    presets = [p for p in user_presets() if p["name"] != name] + [{"name": name, "filters": filters}]
+    db.set_setting(PRESETS_SETTING, presets)
+    st.session_state.preset_name = ""
+    st.session_state.toast = f"Preset saved: {name}"
+
+
+def delete_preset(index: int):
+    presets = user_presets()
+    if 0 <= index < len(presets):
+        gone = presets.pop(index)
+        db.set_setting(PRESETS_SETTING, presets)
+        st.session_state.toast = f"Preset deleted: {gone['name']}"
+
+
+def preset_bar():
+    """A row of one-click presets, then 'Save current filters as a preset'."""
+    mine = user_presets()
+    with st.container(horizontal=True, wrap=True, gap="small", vertical_alignment="center", key="presets"):
+        st.caption("Presets:")
+        for i, preset in enumerate(BUILT_IN_PRESETS):
+            st.button(preset["name"], key=f"preset_b{i}", on_click=apply_preset, args=(preset["filters"],))
+        for i, preset in enumerate(mine):
+            st.button(preset["name"], key=f"preset_u{i}", icon=":material/star:",
+                      on_click=apply_preset, args=(preset["filters"],))
+        with st.popover("Save", icon=":material/add:", help="Save the current filters as a one-click preset"):
+            st.text_input("Preset name", key="preset_name", placeholder="e.g. London fintech")
+            st.button("Save current filters", key="preset_save", type="primary", on_click=save_preset)
+            if mine:
+                st.caption("Your presets:")
+                for i, preset in enumerate(mine):
+                    st.button(f"Delete “{preset['name']}”", key=f"preset_del_{i}", icon=":material/delete:",
+                              type="tertiary", on_click=delete_preset, args=(i,))
+
+
 def split_terms(text: str) -> list[str]:
     """'deployment, AI product' -> ['deployment', 'ai product']"""
     return [t.strip().lower() for t in (text or "").split(",") if t.strip()]
@@ -46,6 +111,7 @@ def filter_panel(jobs: pd.DataFrame) -> dict:
     for key, value in FILTER_DEFAULTS.items():
         st.session_state.setdefault(key, value)
 
+    preset_bar()
     with st.container(border=True, key="filters"):
         # The 3 filters you use most stay visible; the rest fold away.
         c1, c2, c3, c4 = st.columns([3, 3, 2, 0.5], vertical_alignment="bottom")

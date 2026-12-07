@@ -370,3 +370,40 @@ def test_undo_disappears_after_10_seconds(dashboard, monkeypatch):
     app.run()
     assert not [b for b in app.button if b.key == "undo_tr"]
     assert statuses()["Strong Fit Role"] == "dismissed"
+
+
+# ------------------------------------------------------------ Explore presets
+
+EXPLORE = ":material/search: Explore"
+PRESET_JOBS = START_JOBS + [posting("Weak July Role")]
+PRESET_ANSWERS = {**START_ANSWERS,
+                  "Weak July Role": model_answer(role_match=2, level_match=5, profile_match=3, start_month="2027-07")}
+
+
+def preset_button(app, label):
+    return next(b for b in app.button if b.key and b.key.startswith("preset_") and b.label == label)
+
+
+def test_a_built_in_preset_applies_its_filters_in_one_click(dashboard):
+    app = open_tab(dashboard(PRESET_JOBS, PRESET_ANSWERS), EXPLORE)
+    assert len(triage_titles(app)) == 4
+    preset_button(app, "Strong & fits start").click().run()
+    assert not app.exception, app.exception
+    assert sorted(triage_titles(app)) == ["No Start Date", "Starts July"]
+    assert app.session_state["f_min_score"] == 70
+
+
+def test_current_filters_can_be_saved_as_a_preset_that_survives_a_restart(dashboard):
+    app = open_tab(dashboard(PRESET_JOBS, PRESET_ANSWERS), EXPLORE)
+    app.text_input(key="f_keywords").input("July").run()
+    app.text_input(key="preset_name").input("July only").run()
+    app.button(key="preset_save").click().run()
+    assert not app.exception, app.exception
+
+    restarted = open_tab(AppTest.from_file(APP, default_timeout=30), EXPLORE)
+    assert len(triage_titles(restarted)) == 4
+    preset_button(restarted, "July only").click().run()
+    assert sorted(triage_titles(restarted)) == ["Starts July", "Weak July Role"]
+
+    restarted.button(key="preset_del_0").click().run()
+    assert not [b for b in restarted.button if b.label == "July only"]
