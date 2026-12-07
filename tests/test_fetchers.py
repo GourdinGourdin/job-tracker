@@ -280,6 +280,25 @@ def test_radancy_reads_the_country_filter_then_european_jobs_page_by_page(daily_
     assert result.job("AI Product Owner")["location"] == "Clichy, Île-de-France Region, France"
 
 
+def test_radancy_with_title_keywords_saves_only_matching_jobs(daily_run, site):
+    def pick(request):
+        if "SearchFiltersModuleName" in request.url.params:
+            return "radancy_filters.json"
+        if "/job/" in request.url.path:
+            return httpx.Response(200, text="<html></html>")
+        return f"radancy_page{request.url.params['CurrentPage']}.json"
+
+    site(pick)
+    vinci = company("radancy", "jobs.vinci.com/en", "Vinci").model_copy(update={"title_keywords": ["data", "IA"]})
+    result = daily_run(None, feed=FETCHERS["radancy"], company=vinci)
+
+    assert result.stats["jobs_seen"] == 3
+    assert result.stats["jobs_new"] == 1
+    assert result.job("Data Analyst Intern (H/F)")["closed"] == 0
+    with pytest.raises(AssertionError):
+        result.job("Projektleiter (w/m/d)")  # a construction job: never saved
+
+
 # ------------------------------------------------------------------ Avature
 
 def test_avature_keeps_european_jobs_and_stops_at_old_ones(daily_run, site, monkeypatch):

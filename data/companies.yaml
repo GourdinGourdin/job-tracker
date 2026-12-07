@@ -12,6 +12,9 @@
 #   careers_url the page you would open in a browser
 #   starred     true = always shown, with a star badge
 #   domain      the company website, used for its logo (editable in Settings)
+#   title_keywords  optional: keep only jobs whose title contains one of these
+#               words (case and accents ignored, whole words: "IA" does not
+#               match "Mécanicien"). Other jobs never enter the database.
 
 companies:
   # ---------------------------------------------- French / European AI & tech
@@ -92,7 +95,14 @@ companies:
 
   # ---------------------------------------- Corporates with AI / data teams
   - {id: ardian, name: Ardian, category: corporate, ats: workday, ats_id: ardian/wd103/ArdianCareers, careers_url: "https://www.ardian.com/join-us", domain: ardian.com}
-  - {id: vinci, name: Vinci, category: corporate, ats: manual, careers_url: "https://jobs.vinci.com/en", domain: vinci.com}  # manual for now: the Radancy feed works (ats: radancy, ats_id: jobs.vinci.com/en) but lists ~5,000 European jobs, mostly construction trades, with no posting date; needs a title keyword filter first
+  # Vinci lists ~5,400 European jobs, mostly construction trades, with no posting date.
+  # The keywords keep ~190 (checked 2026-12-07). "stage"/"stagiaire" alone are left out
+  # on purpose: they matched ~400 construction internships; data/IA/digital internships
+  # still match through their other words.
+  - {id: vinci, name: Vinci, category: corporate, ats: radancy, ats_id: jobs.vinci.com/en, careers_url: "https://jobs.vinci.com/en", domain: vinci.com,
+     title_keywords: [data, digital, numérique, IA, AI, tech, IT, informatique, stratégie, strategy, transformation, innovation,
+                      VIE, V.I.E, intern, internship, business analyst, product, produit, cyber, cybersécurité, machine learning,
+                      software, développeur, cloud]}
   - {id: lvmh, name: LVMH, category: corporate, ats: manual, careers_url: "https://www.lvmh.com/join-us", domain: lvmh.com}  # manual: the job list only loads in a browser (no public feed)
   - {id: loreal, name: L'Oréal, category: corporate, ats: radancy, ats_id: careers.loreal.com/en, careers_url: "https://careers.loreal.com/en_US/jobs", domain: loreal.com}
   - {id: bnp-paribas, name: BNP Paribas, category: corporate, ats: manual, careers_url: "https://group.bnpparibas/en/careers", domain: bnpparibas.com}  # manual: the site answers 'Access Denied' to automated reading

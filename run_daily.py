@@ -28,7 +28,7 @@ import yaml
 import db
 from fetchers import FETCHERS
 from models import Company, Job
-from prefilter import filter_reason
+from prefilter import filter_reason, title_matches
 from refilter import refilter
 from scoring import score_pending
 
@@ -98,7 +98,9 @@ def run(log=print) -> dict:
         log(f"Backup: {db.backup().name}")
     except Exception as error:
         log(f"Backup FAILED: {error}")
-    db.sync_companies(load_seed_companies())
+    seed = load_seed_companies()
+    db.sync_companies(seed)
+    title_keywords = {c.id: c.title_keywords for c in seed if c.title_keywords}
     run_started_at = db.now()
     run_id = db.start_run()
 
@@ -128,6 +130,10 @@ def run(log=print) -> dict:
                     note(f"FAILED  {company['name']}: {error}" + ("" if last_try else " (will retry)"))
                     continue
 
+                seen = len(jobs)
+                keywords = title_keywords.get(company["id"])
+                if keywords:  # huge feeds: drop unrelated jobs before they reach the database
+                    jobs = [job for job in jobs if title_matches(job.title, keywords)]
                 fetched = [(job, filter_reason(job.title, job.location, job.description, job.posted_at,
                                                   starred=bool(company["starred"])))
                            for job in jobs]
@@ -135,10 +141,12 @@ def run(log=print) -> dict:
                 db.record_fetch_result(company["id"], ok=True)
                 kept = sum(1 for _, reason in fetched if reason is None)
                 stats["companies_ok"] += 1
-                stats["jobs_seen"] += len(jobs)
+                stats["jobs_seen"] += seen
                 stats["jobs_new"] += new
                 stats["jobs_closed"] += closed
-                note(f"ok      {company['name']}: {len(jobs)} jobs ({kept} kept), {new} new, {closed} closed")
+                note(f"ok      {company['name']}: {seen} jobs"
+                     + (f", {len(jobs)} match its title keywords" if keywords else "")
+                     + f" ({kept} kept), {new} new, {closed} closed")
         return failed
 
     failed = fetch_all(companies, last_try=not RETRY_WAITS)

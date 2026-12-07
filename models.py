@@ -18,6 +18,9 @@ class Company(BaseModel):
     careers_url: str
     starred: bool = False
     domain: str | None = None    # website, e.g. "mistral.ai": used to show the logo
+    # Keep only jobs whose title contains one of these words (case and accents
+    # ignored). For huge feeds (Vinci): other jobs never enter the database.
+    title_keywords: list[str] = []
 
 
 class Job(BaseModel):

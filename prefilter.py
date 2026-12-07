@@ -7,6 +7,7 @@ reason, so you can check the rules are not too strict ("Show filtered").
 """
 
 import re
+import unicodedata
 from datetime import datetime, timedelta, timezone
 
 from locations import parse_location
@@ -131,6 +132,19 @@ def too_old(posted_at) -> bool:
     if posted_at.tzinfo is None:
         posted_at = posted_at.replace(tzinfo=timezone.utc)
     return datetime.now(timezone.utc) - posted_at > timedelta(days=MAX_AGE_DAYS)
+
+
+def _plain(text: str) -> str:
+    """Lower case, without accents or invisible characters: "Stratégie" -> "strategie"."""
+    return "".join(c for c in unicodedata.normalize("NFKD", text)
+                   if not unicodedata.combining(c) and unicodedata.category(c) != "Cf").lower()
+
+
+def title_matches(title: str, keywords: list[str]) -> bool:
+    """True if the title contains one of the keywords as a whole word (or words).
+    Case and accents don't matter; "IA" matches "Ingénieur IA" but not "Mécanicien"."""
+    plain = _plain(title)
+    return any(re.search(r"(?<![a-z0-9])" + re.escape(_plain(k)) + r"(?![a-z0-9])", plain) for k in keywords)
 
 
 def filter_reason(title: str, location: str | None = None, description: str | None = None,

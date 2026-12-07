@@ -147,6 +147,59 @@ def test_bullets_written_as_list_paragraphs_stay_on_one_line(daily_run):
     assert "\n-\n" not in description
 
 
+# ------------------------------------------------- title keyword filter
+
+def test_title_keywords_keep_only_matching_jobs_out_of_a_huge_feed(daily_run):
+    vinci = COMPANY.model_copy(update={"title_keywords": ["IA", "data", "stratégie", "business analyst"]})
+    result = daily_run([
+        posting("Ingénieur IA F/H"),
+        posting("Data Analyst Intern"),
+        posting("Stage STRATEGIE groupe"),          # no accent, other case: still a match
+        posting("Junior Business Analyst"),
+        posting("Mécanicien poids lourds"),         # "IA" inside a word is not a match
+        posting("Conducteur de travaux"),
+        posting("Business Developer"),              # only part of "business analyst"
+    ], company=vinci)
+
+    with db.connect() as conn:
+        titles = {row["title"] for row in conn.execute("SELECT title FROM jobs")}
+    assert titles == {"Ingénieur IA F/H", "Data Analyst Intern", "Stage STRATEGIE groupe", "Junior Business Analyst"}
+    assert result.stats["jobs_seen"] == 7
+
+
+def test_jobs_without_a_posting_date_close_once_they_leave_the_feed(daily_run):
+    # Radancy (Vinci, L'Oréal) gives no dates, so "over a month old" never applies:
+    # the job must still close when the feed stops listing it.
+    dateless = posting("Data Analyst").model_copy(update={"posted_at": None})
+    stays = posting("Ingénieur IA").model_copy(update={"posted_at": None})
+    daily_run([dateless, stays])
+
+    first = daily_run([stays])  # missing once: could be a glitch, still open
+    assert result_closed(first, "Data Analyst") == 0
+    second = daily_run([stays])
+    assert result_closed(second, "Data Analyst") == 1
+    assert second.stats["jobs_closed"] == 1
+    assert result_closed(second, "Ingénieur IA") == 0
+
+
+def test_a_job_that_no_longer_matches_the_title_keywords_closes(daily_run):
+    daily_run([posting("Data Analyst"), posting("Conducteur de travaux")])
+    vinci = COMPANY.model_copy(update={"title_keywords": ["data"]})
+    for _ in range(2):
+        result = daily_run([posting("Data Analyst"), posting("Conducteur de travaux")], company=vinci)
+    assert result_closed(result, "Conducteur de travaux") == 1
+    assert result_closed(result, "Data Analyst") == 0
+
+
+def result_closed(result, title):
+    return result.job(title)["closed"]
+
+
+def test_without_title_keywords_every_job_is_saved(daily_run):
+    result = daily_run([posting("Conducteur de travaux"), posting("Data Analyst")])
+    assert result.stats["jobs_new"] == 2
+
+
 # ------------------------------------------------------ safety features
 
 def test_a_company_that_fails_once_is_retried(daily_run):
