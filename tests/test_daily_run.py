@@ -257,6 +257,34 @@ def test_a_failed_site_is_retried_without_waiting_for_the_slowest_one(daily_run)
     assert asked.count("slow") == 1
 
 
+def test_the_update_waits_for_the_network_then_reads_every_site_at_once(daily_run, monkeypatch):
+    """At 07:30 the Mac is often just waking up: no network for a few minutes. Every
+    site used to fail and wait for its 30 s, 2, 5 and 10-minute retries, even once the
+    network was back. Now the update waits for the network, then starts."""
+    checks = []
+    monkeypatch.setattr(run_daily, "network_up", lambda: checks.append(1) or len(checks) >= 3)
+    monkeypatch.setattr(run_daily, "NETWORK_CHECK_SECONDS", 0)
+    asked = []
+
+    def feed(ats_id):
+        asked.append(ats_id)
+        if len(checks) < 3:
+            raise OSError("[Errno 8] nodename nor servname provided, or not known")
+        return [posting("Strategy Intern")]
+
+    result = daily_run([], feed=feed)
+    assert result.stats["companies_ok"] == 1
+    assert asked == ["acme"]  # read once, when the network was back
+
+
+def test_without_network_the_update_still_tries_every_site_in_the_end(daily_run, monkeypatch):
+    monkeypatch.setattr(run_daily, "network_up", lambda: False)
+    monkeypatch.setattr(run_daily, "NETWORK_CHECK_SECONDS", 0)
+    monkeypatch.setattr(run_daily, "NETWORK_WAIT_MINUTES", 0)
+    result = daily_run([posting("Strategy Intern")])  # this fake site answers anyway
+    assert result.stats["companies_ok"] == 1
+
+
 def test_only_the_last_try_counts_as_a_failure(daily_run, monkeypatch):
     monkeypatch.setattr(run_daily, "RETRY_WAITS", [0, 0, 0])
 

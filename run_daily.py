@@ -10,16 +10,19 @@ Steps:
   0. back up the database (backups/, newest 14 kept) and delete daily logs
      over 30 days old (logs/daily-YYYY-MM-DD.log; each run also writes there)
   1. load the company list (data/companies.yaml) into the database
-  2. download each company's current postings (several companies at a time)
+  2. wait for the network if the Mac is just waking up, then download each
+     company's current postings (many companies at a time, each site retried on its own)
   3. apply the cheap pre-filter to each job
   4. save: new jobs are added, missing jobs are eventually marked closed
-  5. AI scoring of new jobs (scoring.py)
-  6. a Mac notification if strong new jobs arrived (score 75 or more)
-  7. on Sundays, the weekly review notification (weekly_review.py)
+  5. AI scoring of new jobs (scoring.py), for up to 25 minutes
+  6. a Mac notification if strong new jobs arrived (score 80 or more: the best 3)
+  7. a reminder for jobs you saved whose application deadline is 3 days away or less
+  8. on Sundays, the weekly review notification (weekly_review.py)
 """
 
 import argparse
 import re
+import socket
 import subprocess
 import threading
 import time
@@ -38,14 +41,22 @@ from scoring import score_pending
 
 COMPANIES_FILE = Path(__file__).parent / "data" / "companies.yaml"
 # The first run has thousands of jobs to score; later runs only a few dozen.
-# This cap stops a run from going on for hours: the rest waits for the next run.
-SCORING_MINUTES_PER_RUN = 60
+# This cap stops a run from going on for hours: the rest waits for the next run
+# (newest postings are scored first). 25 minutes: the 07:30 update is done by about 08:00.
+SCORING_MINUTES_PER_RUN = 25
 # If the Mac is half-asleep at 07:30, the network drops and many sites fail.
 # Failed companies are tried again after these waits (in seconds).
 RETRY_WAITS = [30, 120, 300, 600]
 # How many sites are read at the same time (each site also has its own limit:
 # see HOST_LIMITS in fetchers/base.py).
 SITES_AT_ONCE = 16
+# At 07:30 the Mac is often just waking up, without network for a few minutes. The
+# update first waits (up to this long) for the network, checking every few seconds.
+NETWORK_WAIT_MINUTES = 20
+NETWORK_CHECK_SECONDS = 15
+# The network check opens (and closes) a connection to Greenhouse's job boards,
+# which most companies use. Nothing is sent.
+NETWORK_CHECK_HOST = ("boards-api.greenhouse.io", 443)
 # A notification is shown for new jobs that pass every rule and score at least this.
 NOTIFY_MIN_SCORE = 80
 # Notification titles start with the product's name.
@@ -73,6 +84,30 @@ def load_seed_companies() -> list[Company]:
 
 def fetch_one(company) -> list[Job]:
     return FETCHERS[company["ats"]](company["ats_id"])
+
+
+def network_up() -> bool:
+    """Can the Mac reach the job sites? Tests replace this."""
+    try:
+        socket.create_connection(NETWORK_CHECK_HOST, timeout=5).close()
+        return True
+    except OSError:
+        return False
+
+
+def wait_for_network(log=print) -> None:
+    """Wait until the network is up (at most NETWORK_WAIT_MINUTES), so every site is
+    read as soon as it is back, instead of failing and waiting for its retries."""
+    if network_up():
+        return
+    log(f"No network yet (the Mac may be waking up): waiting for it, up to {NETWORK_WAIT_MINUTES} minutes...")
+    started = time.monotonic()
+    while time.monotonic() - started < NETWORK_WAIT_MINUTES * 60:
+        time.sleep(NETWORK_CHECK_SECONDS)
+        if network_up():
+            log(f"Network back after {time.monotonic() - started:.0f} seconds.")
+            return
+    log("Still no network: trying the sites anyway.")
 
 
 def mac_notification(title: str, message: str) -> None:
@@ -249,6 +284,7 @@ def run(log=print) -> dict:
             note(f"FAILED  {company['name']}: {failure} (will retry in {wait} seconds)")
             time.sleep(wait)
 
+    wait_for_network(note)
     failed = []
     # Downloading is mostly waiting, so many sites are read at the same time
     # (fetchers/base.py limits how many requests each site gets at once).
