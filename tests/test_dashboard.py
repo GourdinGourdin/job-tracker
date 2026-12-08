@@ -118,11 +118,11 @@ def test_header_names_the_companies_that_failed(dashboard):
 
 # ------------------------------------------------- same job in several cities
 
-CITIES = [posting("Security Engineer - Paris", location="Paris, France"),
-          posting("Security Engineer - London", location="London, UK"),
-          posting("Security Engineer (Utrecht)", location="Utrecht, Netherlands"),
+CITIES = [posting("Solutions Consultant - Paris", location="Paris, France"),
+          posting("Solutions Consultant - London", location="London, UK"),
+          posting("Solutions Consultant (Lyon)", location="Lyon, France"),
           posting("Strong Fit Role")]
-CITY_ANSWERS = {"Security Engineer - Paris": model_answer(role_match=9, level_match=9, profile_match=8)}
+CITY_ANSWERS = {"Solutions Consultant - Paris": model_answer(role_match=9, level_match=9, profile_match=8)}
 
 
 def statuses() -> dict[str, str]:
@@ -141,8 +141,8 @@ def key_of(title) -> str:
 
 def test_a_job_in_three_cities_is_one_row_with_its_best_score(dashboard):
     app = dashboard(CITIES, CITY_ANSWERS)
-    assert triage_titles(app) == ["Security Engineer - Paris", "Strong Fit Role"]
-    assert "Paris, France +2" in row_of(app, "Security Engineer - Paris")
+    assert triage_titles(app) == ["Solutions Consultant - Paris", "Strong Fit Role"]
+    assert "Paris, France +2" in row_of(app, "Solutions Consultant - Paris")
 
 
 def test_header_counts_a_merged_job_once(dashboard):
@@ -153,27 +153,27 @@ def test_header_counts_a_merged_job_once(dashboard):
 def test_the_detail_pane_lists_every_city_with_its_link(dashboard):
     app = dashboard(CITIES, CITY_ANSWERS)
     pane = next(m.value for m in app.markdown if 'class="dlocs' in m.value)
-    for city in ("Paris", "London", "Utrecht"):
+    for city in ("Paris", "London", "Lyon"):
         assert city in pane
     with db.connect() as conn:
-        urls = [r[0] for r in conn.execute("SELECT url FROM jobs WHERE title LIKE 'Security Engineer%'")]
+        urls = [r[0] for r in conn.execute("SELECT url FROM jobs WHERE title LIKE 'Solutions Consultant%'")]
     assert len(urls) == 3 and all(url in pane for url in urls)
 
 
 def test_dismissing_a_merged_row_dismisses_every_city(dashboard):
     app = dashboard(CITIES, CITY_ANSWERS)
-    app.button(key=f"dismiss_tr_{key_of('Security Engineer - Paris')}").click().run()
-    assert {t: s for t, s in statuses().items() if t.startswith("Security")} == {
-        "Security Engineer - Paris": "dismissed", "Security Engineer - London": "dismissed",
-        "Security Engineer (Utrecht)": "dismissed"}
+    app.button(key=f"dismiss_tr_{key_of('Solutions Consultant - Paris')}").click().run()
+    assert {t: s for t, s in statuses().items() if t.startswith("Solutions")} == {
+        "Solutions Consultant - Paris": "dismissed", "Solutions Consultant - London": "dismissed",
+        "Solutions Consultant (Lyon)": "dismissed"}
     assert statuses()["Strong Fit Role"] == "new"
     assert header(app)["to triage"] == 1
 
 
 def test_saving_a_merged_row_saves_every_city_and_counts_once(dashboard):
     app = dashboard(CITIES, CITY_ANSWERS)
-    app.button(key=f"save_tr_{key_of('Security Engineer - Paris')}").click().run()
-    assert [s for t, s in statuses().items() if t.startswith("Security")] == ["saved"] * 3
+    app.button(key=f"save_tr_{key_of('Solutions Consultant - Paris')}").click().run()
+    assert [s for t, s in statuses().items() if t.startswith("Solutions")] == ["saved"] * 3
     assert header(app)["saved"] == 1
 
 

@@ -3,6 +3,7 @@ sites (Phenom, Radancy, Avature, Deel, Revolut), run through
 the whole daily update. Each site's answers are small saved samples in
 tests/fixtures/ (trimmed from the real sites): nothing touches the network."""
 
+import re
 import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -18,8 +19,17 @@ FIXTURES = Path(__file__).parent / "fixtures"
 
 
 def company(ats, ats_id, name="Big Co"):
-    return Company(id=ats, name=name, category="bigtech", ats=ats, ats_id=ats_id,
+    # "startup": these tests are about reading each site, not the big-company title rules
+    return Company(id=ats, name=name, category="startup", ats=ats, ats_id=ats_id,
                    careers_url="https://example.com/careers")
+
+
+@pytest.fixture(autouse=True)
+def broad_rules(monkeypatch):
+    """The sample pages hold engineering jobs across Europe: keep them, so these
+    tests stay about reading each site (the rules are tested in test_daily_run.py)."""
+    monkeypatch.setattr(prefilter, "outside_france_and_london", lambda location: False)
+    monkeypatch.setattr(prefilter, "ENGINEERING", re.compile(r"(?!x)x"))
 
 
 @pytest.fixture

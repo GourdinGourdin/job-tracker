@@ -31,6 +31,8 @@ from pathlib import Path
 from typing import Literal
 
 import httpx
+
+import prefilter
 from dotenv import load_dotenv
 from pydantic import BaseModel, Field, field_validator
 from pypdf import PdfReader
@@ -456,6 +458,12 @@ def score_pending(max_jobs: int | None = None, max_minutes: float | None = None,
             break
         try:
             ensure_description(job)
+            years = prefilter.years_asked(job["description"])
+            if (not rescore and years is not None and years >= prefilter.MIN_YEARS_ASKED
+                    and not prefilter.ENTRY.search(job["title"])):
+                db.set_filtered_reason(job["key"], f"asks for {years}+ years of experience")
+                log(f"  -  asks for {years}+ years: {job['company']} · {job['title']}")
+                continue
             try:
                 score, tokens = call_model(system, job_prompt(job))
             except OllamaDown:

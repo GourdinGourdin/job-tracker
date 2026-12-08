@@ -416,26 +416,74 @@ def test_big_companies_only_send_tech_ai_data_titles_to_scoring(daily_run):
     """Big companies list thousands of unrelated jobs (insurance agents, sales reps,
     factory work). Only titles that look tech, AI, data, strategy or product are scored;
     the rest stay in the database with a reason. Startups keep every title."""
-    jobs = [posting("Conseiller Commercial Assurance"), posting("Data Scientist"),
-            posting("Chargé de Transformation Digitale"), posting("Stage - Stratégie"),
+    jobs = [posting("Conseiller Commercial Assurance"), posting("Data Analyst Intern"),
+            posting("Stage - Transformation Digitale"), posting("Stage - Stratégie"),
             posting("Technicien de Maintenance"), posting("VIE - Finance Controller")]
     result = daily_run(jobs, company=BIG_CORPORATE)
     kept = {t for t in [j.title for j in jobs] if result.job(t)["filtered_reason"] is None}
-    assert kept == {"Data Scientist", "Chargé de Transformation Digitale", "Stage - Stratégie",
+    assert kept == {"Data Analyst Intern", "Stage - Transformation Digitale", "Stage - Stratégie",
                     "VIE - Finance Controller"}
     assert "tech, AI or data" in result.job("Technicien de Maintenance")["filtered_reason"]
     assert result.job("Conseiller Commercial Assurance")["fit_score"] is None  # never scored
 
 
-def test_big_tech_keeps_solutions_and_customer_roles(daily_run):
-    jobs = [posting("Solutions Engineer"), posting("Customer Success Manager"),
-            posting("Warehouse Associate"), posting("Account Executive"),
-            posting("Data Center Engineering Technician"), posting("Superviseur des Opérations, Night shift")]
+def test_big_tech_keeps_only_entry_level_non_engineering_roles(daily_run):
+    jobs = [posting("Solutions Consultant Intern"), posting("Customer Success Graduate Program"),
+            posting("Customer Success Manager"), posting("Software Engineer Intern"),
+            posting("Warehouse Associate"), posting("Data Center Engineering Technician")]
     result = daily_run(jobs, company=BIG_TECH)
     kept = {j.title for j in jobs if result.job(j.title)["filtered_reason"] is None}
-    assert kept == {"Solutions Engineer", "Customer Success Manager"}
+    assert kept == {"Solutions Consultant Intern", "Customer Success Graduate Program"}
+    assert result.job("Customer Success Manager")["filtered_reason"] == "not an internship, VIE or junior role (big company)"
+    assert result.job("Software Engineer Intern")["filtered_reason"] == "engineering role"
+
+
+def test_engineering_roles_are_cut_but_customer_facing_ones_stay(daily_run):
+    jobs = [posting("Backend Engineer"), posting("ML Research Scientist"), posting("Développeur Python"),
+            posting("Solutions Engineer"), posting("Forward Deployed Engineer"), posting("AI Deployment Strategist")]
+    result = daily_run(jobs)
+    kept = {j.title for j in jobs if result.job(j.title)["filtered_reason"] is None}
+    assert kept == {"Solutions Engineer", "Forward Deployed Engineer", "AI Deployment Strategist"}
+
+
+def test_jobs_asking_for_3_plus_years_never_reach_scoring(daily_run):
+    jobs = [posting("Ops Associate", description="You have 4+ years of experience in operations."),
+            posting("Strategy Associate", description="Minimum 3 ans d'expérience en conseil."),
+            posting("Business Analyst", description="1-2 years of experience, internships count."),
+            posting("Founders Associate", description="We were founded 10 years ago.")]
+    result = daily_run(jobs)
+    assert result.job("Ops Associate")["filtered_reason"] == "asks for 4+ years of experience"
+    assert result.job("Ops Associate")["fit_score"] is None
+    assert result.job("Strategy Associate")["filtered_reason"] == "asks for 3+ years of experience"
+    assert result.job("Business Analyst")["filtered_reason"] is None
+    assert result.job("Founders Associate")["filtered_reason"] is None
 
 
 def test_startups_keep_every_title(daily_run):
     result = daily_run([posting("Account Executive")])
     assert result.job("Account Executive")["filtered_reason"] is None
+
+
+def test_only_france_and_london_jobs_are_kept(daily_run):
+    """Decision 2026-12-08: work in France or London only. Vague places
+    ("Remote", "EMEA", "United Kingdom" alone) are kept; VIE jobs abroad too."""
+    jobs = [posting("Paris Role", location="Paris, France"), posting("Lyon Role", location="Lyon, France"),
+            posting("London Role", location="London, United Kingdom"),
+            posting("Munich Role", location="Munich, Germany"), posting("Zurich Role", location="Zurich, Switzerland"),
+            posting("Manchester Role", location="Manchester, United Kingdom"),
+            posting("Remote Role", location="Remote - EMEA"), posting("Paris or Berlin Role", location="Paris; Berlin"),
+            posting("VIE Business Analyst", location="Madrid, Spain")]
+    result = daily_run(jobs)
+    kept = {j.title for j in jobs if result.job(j.title)["filtered_reason"] is None}
+    assert kept == {"Paris Role", "Lyon Role", "London Role", "Remote Role", "Paris or Berlin Role",
+                    "VIE Business Analyst"}
+    assert result.job("Munich Role")["filtered_reason"] == "outside France and London"
+
+
+def test_experience_is_checked_when_the_description_arrives_just_before_scoring(daily_run, monkeypatch):
+    """Some sites only give the description when a job is about to be scored."""
+    monkeypatch.setattr(scoring, "DESCRIPTIONS", {COMPANY.ats: lambda job: "You have 5+ years of experience."})
+    result = daily_run([posting("Growth Associate", description="")])
+    job = result.job("Growth Associate")
+    assert job["filtered_reason"] == "asks for 5+ years of experience"
+    assert job["fit_score"] is None

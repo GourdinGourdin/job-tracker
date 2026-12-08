@@ -18,7 +18,8 @@ MAX_AGE_DAYS = 30
 # Titles that signal 3+ years of experience.
 SENIOR = re.compile(
     r"\b(senior|sr\.?|staff|principal|lead|head of|director|directeur|directrice|"
-    r"vp|vice president|chief(?! of staff)|manager (ii|iii|iv)|expert|confirmé)\b",
+    r"vp|vice president|chief(?! of staff)|manager (ii|iii|iv)|expert|confirmé|confirmée|"
+    r"experienced|expérimenté|expérimentée|ii|iii|iv)\b",
     re.IGNORECASE,
 )
 
@@ -29,6 +30,38 @@ ENTRY = re.compile(
     r"v\.?i\.?e|early career)\b",
     re.IGNORECASE,
 )
+
+# Engineering jobs are out of scope (decision 2026-12-08)...
+ENGINEERING = re.compile(
+    r"\b(engineer|engineering|ingénieur|ingénieure|ingenieur|developer|développeur|développeuse|"
+    r"programmer|devops|sre|site reliability|architect|architecte|scientist|swe|sde)\b",
+    re.IGNORECASE,
+)
+# ...except hybrid, customer-facing ones (solutions/sales/customer/forward-deployed engineers).
+HYBRID_ENGINEERING = re.compile(
+    r"\b(solutions?|sales|pre-?sales|customer|forward[- ]deployed|deployment|field|partner|"
+    r"go[- ]to[- ]market|business)\b",
+    re.IGNORECASE,
+)
+
+# Descriptions that ask for 3+ years of experience ("3+ years of experience", "5 ans d'expérience",
+# "minimum 4 years", "expérience de 3 ans"). Scoring would hide these anyway: catching them
+# here saves the AI the work.
+_YEARS = r"(\d{1,2})\s*(?:\+|plus)?\s*(?:(?:-|–|à|to)\s*\d{1,2}\s*)?(?:years?|yrs|ans|années)"
+EXPERIENCE_ASKED = re.compile(
+    rf"{_YEARS}[^.\n]{{0,50}}?(?:experience|expérience|in a similar|dans un poste)"
+    rf"|(?:experience|expérience)[^.\n]{{0,40}}?(?:of|de|d'au moins|minimum|at least)?\s*{_YEARS}",
+    re.IGNORECASE,
+)
+MIN_YEARS_ASKED = 3
+
+
+def years_asked(description: str | None) -> int | None:
+    """The smallest number of years of experience the description asks for, if any."""
+    found = [int(a or b) for a, b in EXPERIENCE_ASKED.findall(description or "")]
+    found = [n for n in found if 0 < n < 30]
+    return min(found) if found else None
+
 
 # Work-study contracts are out of scope (you finish your studies in 2027).
 WORK_STUDY = re.compile(
@@ -63,6 +96,20 @@ def outside_europe(location: str | None) -> bool:
     Unknown or vague locations ("Remote", "Hybrid") are kept, to be safe."""
     places = parse_location(location)
     return bool(places) and not any(p.continent == "EU" for p in places)
+
+
+def outside_france_and_london(location: str | None) -> bool:
+    """True only when every recognised place is a city or country outside France
+    and London. Vague places ("Remote", "EMEA", "United Kingdom" alone) are kept."""
+    places = parse_location(location)
+    if not places:
+        return False
+    for p in places:
+        if p.country == "FR" or p.city == "london":
+            return False
+        if p.country is None or (p.country == "GB" and p.city is None):
+            return False  # too vague to tell
+    return True
 
 
 def in_us(location: str | None) -> bool:
@@ -183,6 +230,10 @@ def filter_reason(title: str, location: str | None = None, description: str | No
     keywords = TITLES_BY_CATEGORY.get(category or "")
     if keywords and (not title_matches(title, keywords) or title_matches(title, BIG_COMPANY_NOT_TITLES)):
         return "not a tech, AI or data title (big company)"
+    if keywords and not (ENTRY.search(title) or is_vie_or_graduate(title, description)):
+        return "not an internship, VIE or junior role (big company)"
+    if ENGINEERING.search(title) and not HYBRID_ENGINEERING.search(title):
+        return "engineering role"
     if WORK_STUDY.search(title):
         return "work-study contract"
     title_for_seniority = NOT_SENIOR_PHRASES.sub(" ", title)
@@ -191,6 +242,12 @@ def filter_reason(title: str, location: str | None = None, description: str | No
     if (outside_europe(location) and not is_vie_or_graduate(title, description)
             and not (starred and in_us(location))):
         return "outside Europe"
+    years = years_asked(description)
+    if years is not None and years >= MIN_YEARS_ASKED and not ENTRY.search(title):
+        return f"asks for {years}+ years of experience"
+    if (outside_france_and_london(location) and not is_vie_or_graduate(title, description)
+            and not (starred and in_us(location))):
+        return "outside France and London"
     language = other_language_required(title, description)
     if language:
         return f"requires {language}"

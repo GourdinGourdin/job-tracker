@@ -835,3 +835,9 @@ def ran_before(day: date) -> bool:
     with connect() as conn:
         return conn.execute("SELECT 1 FROM runs WHERE started_at < ? LIMIT 1",
                             (_local_midnight_utc(day),)).fetchone() is not None
+
+
+def set_filtered_reason(key: str, reason: str | None) -> None:
+    """Mark a job as removed by a rule (or put it back with None)."""
+    with connect() as conn:
+        conn.execute("UPDATE jobs SET filtered_reason = ? WHERE key = ?", (reason, key))
