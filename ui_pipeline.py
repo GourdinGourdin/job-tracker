@@ -11,8 +11,9 @@ from datetime import date
 import pandas as pd
 import streamlit as st
 
+import application_kit
 from ui_common import STATUS_LABELS, has, logo_html, merge_groups, score_level
-from ui_split import _act, _go, detail_pane, job_keys
+from ui_split import _act, _go, detail_pane, job_keys, kit_label
 
 BOARD = ["saved", "applied", "interview"]
 FOLDED = ["offer", "rejected"]
@@ -169,12 +170,86 @@ def _card(job):
                           on_click=_act, args=("pl", job_keys(job), f"{job['title']} · {job['company']}", nxt, None, None))
 
 
+# ----------------------------------------------------------------- to apply
+
+URGENT_DAYS = 3  # the days left turn red at this many days or fewer
+
+
+def days_left(apply_by) -> int | None:
+    """Days until the application deadline (0 = today, negative = passed), None without one."""
+    when = pd.to_datetime(apply_by, errors="coerce")
+    return None if pd.isna(when) else (when.date() - date.today()).days
+
+
+def to_apply_order(saved: pd.DataFrame) -> pd.DataFrame:
+    """Nearest deadline first, then jobs with no deadline (best score first).
+    Jobs whose deadline has passed or whose posting closed go last: nothing left to rush."""
+    deadline = pd.to_datetime(saved["apply_by"], errors="coerce")
+    today = pd.Timestamp(date.today())
+    band = pd.Series(1, index=saved.index)  # no deadline
+    band[deadline >= today] = 0
+    band[(deadline < today) | saved["closed"].astype(bool)] = 2
+    return (saved.assign(_band=band, _deadline=deadline)
+            .sort_values(["_band", "_deadline", "fit_score"], ascending=[True, True, False], na_position="last")
+            .drop(columns=["_band", "_deadline"]))
+
+
+def due_html(apply_by, closed=False) -> str:
+    """'12 days left', red at URGENT_DAYS or fewer; 'Deadline passed' or 'Posting closed' greyed."""
+    if closed:
+        return '<span class="ta-due passed">Posting closed</span>'
+    left = days_left(apply_by)
+    if left is None:
+        return ""
+    if left < 0:
+        return '<span class="ta-due passed">Deadline passed</span>'
+    text = "Due today" if left == 0 else f"{left} day{'s' if left != 1 else ''} left"
+    return f'<span class="ta-due{" soon" if left <= URGENT_DAYS else ""}">{text}</span>'
+
+
+def _to_apply_row(job):
+    k = job["key"]
+    selected = st.session_state.get("pl_cur") == k
+    score = job["fit_score"]
+    badge = (f'<span class="rscore {score_level(score)}">{int(score)}</span>' if pd.notna(score)
+             else '<span class="rscore none">·</span>')
+    sub = html.escape(f'{job["company"]} · {job["place"]}')
+    with st.container(horizontal=True, vertical_alignment="center", gap="small", key=f"tarow_{k}"):
+        with st.container(key=f"row_ta_{k}"):
+            st.markdown(
+                f'<div class="ta-row jrow{" sel" if selected else ""}">{logo_html(job["domain"], job["company"])}'
+                f'<div class="rmain"><div class="rtitle">{html.escape(job["title"])}</div>'
+                f'<div class="rsub">{sub}</div></div>'
+                f'<div class="rside">{badge}{due_html(job["apply_by"], job["closed"])}</div></div>',
+                unsafe_allow_html=True)
+            # An invisible button covers the row: a click opens the job below the board.
+            st.button(" ", key=f"rowbtn_ta_{k}", on_click=_go, args=("pl", k))
+        keys = job_keys(job)
+        kit_label(keys, application_kit.kit_state(keys, job["notes"]), compact=True)
+        st.button("Applied", icon=":material/check_circle:", key=f"ta_applied_{k}",
+                  help="You sent the application: move it to Applied",
+                  on_click=_act, args=("pl", job_keys(job), f"{job['title']} · {job['company']}", "applied",
+                                       None, None))
+
+
+def _to_apply(apps: pd.DataFrame):
+    """Saved jobs you haven't applied to yet, the most urgent first."""
+    saved = to_apply_order(apps[apps["status"] == "saved"])
+    if saved.empty:
+        return
+    st.markdown(f'<div class="pcol-head">To apply <span>{len(saved)}</span></div>', unsafe_allow_html=True)
+    with st.container(key="to_apply", gap="xsmall"):
+        for _, job in saved.iterrows():
+            _to_apply_row(job)
+
+
 def render_pipeline_tab(all_jobs: pd.DataFrame):
     apps = merge_groups(all_jobs[all_jobs["status"].isin(BOARD + FOLDED)])  # a job in several cities: one card
     if apps.empty:
         st.info("No applications yet. In Triage or Explore, click **Save** or **Applied** on a job to add it here. Your funnel (saved → applied → interview → offer) will show here too.")
         return
     apps = apps.sort_values("status_updated_at", ascending=False)
+    _to_apply(apps)
     _funnel(apps)
 
     columns = st.columns(len(BOARD), gap="small")

@@ -279,6 +279,20 @@ CSS = """
 .pc-next {font-size:.76rem; margin-top:.3rem; color:var(--accent-text);}
 .pc-next.overdue {color:var(--overdue); font-weight:600;}
 .pc-contact {font-size:.74rem; opacity:.75; margin-top:.25rem;}
+/* To apply: saved jobs not applied to yet, above the board. */
+.st-key-to_apply {background:var(--paper-card); border:1px solid var(--line-soft); border-radius:.6rem;
+                  padding:.25rem .5rem; margin-bottom:.6rem;}
+[class*="st-key-row_ta_"] {flex:1 1 0; min-width:0;}
+[class*="st-key-ta_applied_"] button {min-height:1.8rem; padding:0 .55rem; font-size:.78rem;}
+.ta-due {font-size:.7rem; white-space:nowrap; opacity:.7;}
+.ta-due.soon {color:var(--overdue); opacity:1; font-weight:600;}
+.ta-due.passed {opacity:.45;}
+.ta-kit {display:inline-block; min-width:6.2rem; text-align:center; font-size:.72rem; white-space:nowrap;
+         padding:.1rem .45rem; border-radius:.35rem; background:rgba(var(--accent-rgb),.1); color:var(--accent-text);}
+.ta-kit.none {background:none;}
+.ta-kit.ready {background:var(--high-bg); color:var(--high-fg);}
+.ta-kit.failed {background:var(--low-bg); color:var(--low-fg);}
+.kit-state.failed {font-size:.82rem; color:var(--warn-text);}
 .funnel {display:flex; flex-wrap:wrap; align-items:baseline; gap:.3rem .5rem; font-size:.82rem; margin:.1rem 0 .6rem;}
 .funnel b {font-size:1rem;} .funnel .fstage span {opacity:.65; margin-left:.25rem;}
 .funnel .frate {font-size:.72rem; opacity:.55;}

@@ -41,6 +41,9 @@ Open a terminal in this folder (`job-tracker`), then:
 - **Triage**: jobs you haven't opened yet, best fit first. Click one, then Save or Dismiss (with an optional reason, which teaches the AI scoring) and the next one opens.
   **Add a job** (next to Refresh) takes a job link you found elsewhere. Public pages are read for you; for LinkedIn and JobTeaser, which need a login, paste the description. The job is scored straight away and opens in Triage.
 - **Pipeline**: your saved and applied jobs as a board (Saved → Applied → Interview). → moves a card on.
+  On top, **To apply**: saved jobs you haven't applied to, nearest deadline first, with an Applied button.
+  When you save a job, the AI on this Mac drafts its application kit (CV points, why me, interview
+  topics) in the background, one job at a time, and adds it to the job's notes (log: `logs/kits.log`).
 - **Explore**: every job, with filters.
 - **Settings**: your CV and brief, scoring, the company list (with each company's website for its logo) and its health: open, kept and strong jobs, the last fetch that worked, failed runs in a row, and a 💤 flag for companies with no relevant job in 30 days.
 - **Companies to check** (top right): careers sites with no feed, not looked at for 14 days. Open one, then click Checked.
