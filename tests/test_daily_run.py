@@ -380,3 +380,29 @@ def test_each_run_keeps_a_daily_log_and_deletes_daily_logs_over_30_days_old(dail
     assert all(path.exists() for path in others)  # only dated daily logs are ever deleted
     todays = (logs / f"daily-{today:%Y-%m-%d}.log").read_text()
     assert "Fetch done" in todays
+
+
+def test_scoring_restarts_ollama_when_it_stops_midway(daily_run, monkeypatch):
+    """The Ollama app can quit during a long update (e.g. a 2-hour fetch with
+    retries). Scoring opens it again and carries on, instead of scoring nothing."""
+    restarts = []
+    monkeypatch.setattr(scoring, "ensure_ollama_running", lambda: restarts.append(1) or True)
+    real = {"down_once": True}
+
+    def flaky_model(system, user, model=None):
+        if real["down_once"]:
+            real["down_once"] = False
+            raise scoring.OllamaDown("Ollama is not running.")
+        return model_answer(), 100
+
+    def run_with_flaky_model(postings):
+        from conftest import COMPANY
+        monkeypatch.setattr(run_daily, "FETCHERS", {COMPANY.ats: lambda ats_id: postings})
+        monkeypatch.setattr(scoring, "call_model", flaky_model)
+        return run_daily.run(log=lambda message: None)
+
+    run_with_flaky_model([posting("AI Deployment Strategist"), posting("Solutions Engineer")])
+    with db.connect() as conn:
+        unscored = conn.execute("SELECT COUNT(*) FROM jobs WHERE fit_score IS NULL").fetchone()[0]
+    assert unscored == 0
+    assert len(restarts) >= 2  # once before scoring, once after it dropped

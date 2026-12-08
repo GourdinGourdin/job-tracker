@@ -3,7 +3,7 @@
 <!-- Job Tracker daily update: every day at 07:30, fetch every company's jobs,
      re-apply the rules, then score new jobs (up to 60 minutes).
      If the Mac is asleep at 07:30, it runs as soon as the Mac wakes up.
-     It opens Ollama first (needed for scoring) and keeps the Mac awake while it runs.
+     Scoring starts Ollama's background server itself (no window). It keeps the Mac awake while it runs.
      Run it now by hand:   launchctl kickstart gui/$(id -u)/com.jobtracker.daily
      Turn off for good:    launchctl bootout gui/$(id -u)/com.jobtracker.daily  (then delete this file) -->
 <plist version="1.0">
@@ -14,7 +14,7 @@
     <array>
         <string>/bin/zsh</string>
         <string>-c</string>
-        <string>echo "=== $(date)"; open -ga Ollama; sleep 15; exec /usr/bin/caffeinate -i /Users/victor/.local/bin/uv run python -u run_daily.py</string>
+        <string>echo "=== $(date)"; exec /usr/bin/caffeinate -i /Users/victor/.local/bin/uv run python -u run_daily.py</string>
     </array>
     <key>WorkingDirectory</key>
     <string>/Users/victor/Documents/Random Projects/job-tracker</string>

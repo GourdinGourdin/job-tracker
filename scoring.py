@@ -19,6 +19,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import statistics
 import subprocess
 import sys
@@ -264,6 +265,43 @@ class SetupError(Exception):
     Scoring stops at once instead of failing on every job."""
 
 
+class OllamaDown(SetupError):
+    """The Ollama app isn't answering (not open, quit, or restarting for an update)."""
+
+
+OLLAMA_RESTARTS_PER_RUN = 3
+
+
+def ensure_ollama_running(wait_seconds: int = 90) -> bool:
+    """Open the Ollama app in the background if it isn't answering, and wait until it does.
+    Returns True when Ollama answers."""
+    def answers() -> bool:
+        try:
+            return httpx.get(f"{OLLAMA_URL}/api/version", timeout=3).status_code == 200
+        except httpx.HTTPError:
+            return False
+
+    if answers():
+        return True
+    # Start Ollama's background server, not the Ollama app: the app opens a welcome
+    # window asking you to type commands in a terminal. Its output goes to logs/ollama.log.
+    binary = next((p for p in (shutil.which("ollama"), "/usr/local/bin/ollama", "/opt/homebrew/bin/ollama",
+                                "/Applications/Ollama.app/Contents/Resources/ollama") if p and Path(p).exists()), None)
+    if binary is None:
+        return False
+    log_dir = Path(__file__).parent / "logs"
+    log_dir.mkdir(exist_ok=True)
+    with open(log_dir / "ollama.log", "a") as out:
+        subprocess.Popen([binary, "serve"], stdout=out, stderr=out, stdin=subprocess.DEVNULL,
+                         start_new_session=True)  # keeps running after the update ends
+    deadline = time.monotonic() + wait_seconds
+    while time.monotonic() < deadline:
+        time.sleep(3)
+        if answers():
+            return True
+    return False
+
+
 _client = httpx.Client(timeout=300)  # a local model can take a while on long postings
 _last_call = 0.0
 
@@ -307,8 +345,8 @@ def _call_ollama(system: str, user: str, model: str = MODEL) -> tuple[JobScore, 
         body["think"] = False
     try:
         response = _client.post(f"{OLLAMA_URL}/api/chat", json=body)
-    except httpx.ConnectError:
-        raise SetupError("Ollama is not running. Open the Ollama app, then try again.")
+    except (httpx.ConnectError, httpx.RemoteProtocolError):
+        raise OllamaDown("Ollama is not running. Open the Ollama app, then try again.")
     if response.status_code == 404:
         raise SetupError(f"The model {model} is not downloaded. In a terminal, run:  ollama pull {model}")
     response.raise_for_status()
@@ -403,9 +441,14 @@ def score_pending(max_jobs: int | None = None, max_minutes: float | None = None,
     if max_jobs is not None:
         jobs = jobs[:max_jobs]
     log(f"Scoring {len(jobs)} jobs with {MODEL} ({PROVIDER})...")
+    if PROVIDER == "ollama" and jobs and not ensure_ollama_running():
+        log("Stopped: Ollama didn't start. Open the Ollama app, then try again.")
+        stats["stopped_early"] = True
+        return stats
 
     started = time.monotonic()
     errors_in_a_row = 0
+    restarts = 0
     for job in jobs:
         if max_minutes is not None and time.monotonic() - started > max_minutes * 60:
             stats["stopped_early"] = True
@@ -413,7 +456,15 @@ def score_pending(max_jobs: int | None = None, max_minutes: float | None = None,
             break
         try:
             ensure_description(job)
-            score, tokens = call_model(system, job_prompt(job))
+            try:
+                score, tokens = call_model(system, job_prompt(job))
+            except OllamaDown:
+                # The app quit or restarted mid-run: open it again and retry this job.
+                restarts += 1
+                if restarts > OLLAMA_RESTARTS_PER_RUN or not ensure_ollama_running():
+                    raise
+                log("Ollama had stopped; opened it again.")
+                score, tokens = call_model(system, job_prompt(job))
         except (RateLimited, SetupError) as error:
             log(f"Stopped: {error}")
             stats["stopped_early"] = True

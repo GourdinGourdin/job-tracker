@@ -260,10 +260,9 @@ def run(log=print) -> dict:
 
 
 def start_ollama() -> None:
-    """Open the Ollama app in the background (needed for scoring) and give it time to start.
-    The 07:30 LaunchAgent does this itself; the hourly catch-up only when it updates."""
-    subprocess.run(["open", "-ga", "Ollama"], check=False)
-    time.sleep(15)
+    """Make sure Ollama's background server is up (needed for scoring). No window opens."""
+    import scoring
+    scoring.ensure_ollama_running()
 
 
 def catch_up_reason() -> str | None:

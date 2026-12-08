@@ -3,7 +3,7 @@
 <!-- Job Tracker catch-up: every hour, check whether the daily update was missed
      (e.g. the Mac slept through 07:30). It runs the full update only if the last
      successful update is over 20 hours old and no update is running; otherwise it
-     exits at once without writing anything. When it does update, it opens Ollama
+     exits at once without writing anything. When it does update, scoring starts Ollama
      first and keeps the Mac awake while it runs.
      The 07:30 update is a separate agent (com.jobtracker.daily) and stays as it is.
      Install:              cp launchd/com.jobtracker.catchup.plist ~/Library/LaunchAgents/
