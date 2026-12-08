@@ -12,7 +12,7 @@ from datetime import date, datetime, timedelta, timezone
 import pandas as pd
 
 import db
-from ui_common import job_group, merge_groups
+from ui_common import job_group, merge_groups, snoozed
 from ui_companies import companies_to_check
 
 STRONG_SCORE = 70        # same bar as the header's "strong (70+)"
@@ -81,8 +81,9 @@ def build(jobs: pd.DataFrame | None = None, companies: pd.DataFrame | None = Non
     jobs = _jobs() if jobs is None else jobs
     companies = db.companies_dataframe() if companies is None else companies
     open_kept = jobs[(jobs["closed"] == 0) & jobs["filtered_reason"].isna() & jobs["hidden_reason"].isna()]
+    # A job put off with "Later" waits like it does in Triage (same clock), then comes back.
     strong = merge_groups(open_kept[(open_kept["fit_score"] >= STRONG_SCORE)
-                                    & (open_kept["status"] != "dismissed")
+                                    & (open_kept["status"] != "dismissed") & ~snoozed(open_kept)
                                     & (open_kept["first_seen"] >= now - timedelta(days=WEEK_DAYS))])
     strong = strong.sort_values("fit_score", ascending=False)
 

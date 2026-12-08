@@ -19,8 +19,8 @@ import db
 from fetchers import FETCHERS
 from models import Company
 from ui_common import (CATEGORIES, FITS_START_HELP, THEMES, apply_theme, below_shelf, current_theme, fits_start,
-                       header_counts, inject_css, load_jobs, merge_groups, search_jobs, set_theme, triage_queue,
-                       triage_summary)
+                       header_counts, inject_css, load_jobs, merge_groups, search_jobs, set_theme, snoozed,
+                       triage_order, triage_queue, triage_summary)
 from ui_companies import (HEALTH_COLUMNS, HEALTH_READ_ONLY, health_table, manual_check_list, manual_companies,
                           to_check_button)
 from ui_add import add_job_popover, show_added_job
@@ -117,9 +117,9 @@ if tab_triage.open:
         if "triage_keys" not in st.session_state:
             st.session_state.triage_keys = queue_keys
         by_key = all_jobs.set_index("key", drop=False)
-        # Keep jobs still waiting, plus the ones you handled (shown struck/tagged);
-        # drop jobs cut by a rule or closed since the list was built.
-        handled = set(all_jobs.loc[all_jobs["status"] != "new", "key"])
+        # Keep jobs still waiting, plus the ones you handled or put off with Later
+        # (shown struck/tagged); drop jobs cut by a rule or closed since the list was built.
+        handled = set(all_jobs.loc[(all_jobs["status"] != "new") | snoozed(all_jobs), "key"])
         waiting = set(queue_keys)
         snapshot = [k for k in st.session_state.triage_keys if k in waiting or k in handled]
         view = merge_groups(by_key.loc[snapshot].reset_index(drop=True))
@@ -127,10 +127,10 @@ if tab_triage.open:
         if triage_sort == "Newest":
             view = view.sort_values("date", ascending=False)
         else:
-            view = view.sort_values(["fit_score", "date"], ascending=[False, False], na_position="last")
+            view = triage_order(view)  # equal scores: fits my start date, Paris/London, newest
         # Low-score shelf: hide jobs still waiting that scored below the bar, unless
         # the toggle is on. Jobs you already acted on stay visible.
-        low = below_shelf(view) & (view["status"] == "new")
+        low = below_shelf(view) & (view["status"] == "new") & ~snoozed(view)
         n_low = int(low.sum())
         show_low = st.session_state.get("triage_show_low", False)
         if not show_low:
@@ -138,7 +138,7 @@ if tab_triage.open:
         if st.session_state.get("triage_fits_start", False):
             view = view[fits_start(view)]
         view = view.reset_index(drop=True)
-        left = int(((view["status"] == "new") & view["seen_at"].isna()).sum()) if len(view) else 0
+        left = int(((view["status"] == "new") & ~snoozed(view) & view["seen_at"].isna()).sum()) if len(view) else 0
         in_list = set(snapshot)
         arrived = sum(not in_list.intersection(keys) for keys in queue["group_keys"])
 

@@ -10,6 +10,7 @@ import streamlit as st
 import db
 from locations import (CITY_INDEX, COUNTRY_BY_NAME, LOCATION_AREAS, REGION_BY_NAME, is_remote, norm,
                        parse_location, short_label)
+from prefilter import target_area
 from scoring import CONTRACT_TYPES, ROLE_FAMILIES, START_WINDOW, start_timing
 
 PIPELINE_STATUSES = ["saved", "applied", "interview", "offer", "rejected"]
@@ -381,17 +382,61 @@ def below_shelf(df: pd.DataFrame) -> pd.Series:
     return df["fit_score"].notna() & (df["fit_score"] < SHELF_SCORE)
 
 
+# "Later" keeps a job out of Triage for this many days; then it comes back by itself.
+SNOOZE_DAYS = 7
+
+
+def _now() -> pd.Timestamp:
+    return pd.Timestamp.now(tz="UTC")  # tests replace it to make days pass
+
+
+def snooze_end() -> str:
+    """When a job put off with "Later" now comes back (UTC, as stored in the database)."""
+    return (_now() + pd.Timedelta(days=SNOOZE_DAYS)).isoformat(timespec="seconds")
+
+
+def snoozed(df: pd.DataFrame) -> pd.Series:
+    """Jobs put off with "Later" whose date hasn't come yet."""
+    until = pd.to_datetime(df["snoozed_until"], utc=True, format="ISO8601", errors="coerce")
+    return until > _now()
+
+
+def snooze_label(until) -> str:
+    """'until 15 Dec', in your Mac's time zone."""
+    when = pd.Timestamp(until).to_pydatetime().astimezone()
+    return f"until {when.day} {when:%b}"
+
+
 def triage_queue(df: pd.DataFrame, include_low: bool = False) -> pd.DataFrame:
-    """Jobs waiting in Triage: open, not removed by the rules, not yet saved/applied/dismissed.
-    A job posted in several cities counts once (see merge_groups).
+    """Jobs waiting in Triage: open, not removed by the rules, not yet saved/applied/dismissed,
+    not put off with "Later". A job posted in several cities counts once (see merge_groups).
     Without `include_low`, jobs on the low-score shelf are left out.
     Jobs the AI hasn't scored yet wait outside Triage (the header counts them
     as "waiting for a score"), so a big new feed can't flood it. Best score first."""
     queue = merge_groups(df[(df["closed"] == 0) & df["filtered_reason"].isna() & df["hidden_reason"].isna()
-                            & (df["status"] == "new") & df["seen_at"].isna() & df["fit_score"].notna()])
+                            & (df["status"] == "new") & df["seen_at"].isna() & df["fit_score"].notna()
+                            & ~snoozed(df)])
     if not include_low:
         queue = queue[~below_shelf(queue)]
-    return queue.sort_values(["fit_score", "date"], ascending=[False, False], na_position="last")
+    return triage_order(queue)
+
+
+# Where a job is, best first, for breaking ties between equal scores.
+AREA_RANK = {"home": 0, "vague": 1, "abroad": 2, "out": 3}  # home = Paris region or London
+
+
+def triage_order(df: pd.DataFrame) -> pd.DataFrame:
+    """Triage's "Best score" order. Many jobs share a score (several 82s...), so
+    between equal scores: jobs that fit my start date first, then Paris region or
+    London, then a place too vague to tell, then abroad; then the newest.
+    A job listed in several cities counts as its best city."""
+    if df.empty:
+        return df
+    places = df["group_locations"] if "group_locations" in df else df["location"].map(lambda loc: (loc,))
+    area = [min(AREA_RANK[target_area(loc)] for loc in locations) for locations in places]
+    ranked = df.assign(_misfit=~fits_start(df), _area=area)
+    return ranked.sort_values(["fit_score", "_misfit", "_area", "date"], ascending=[False, True, True, False],
+                              na_position="last").drop(columns=["_misfit", "_area"])
 
 
 def header_counts(df: pd.DataFrame) -> list[tuple[int, str]]:

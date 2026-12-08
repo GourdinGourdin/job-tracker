@@ -168,6 +168,7 @@ EXTRA_COLUMNS = {
         "contact_role": "TEXT",      # e.g. "Product lead"
         "contact_how": "TEXT",       # how you know them, e.g. "HEC alumni, met at forum"
         "follow_up_date": "TEXT",    # YYYY-MM-DD: when to follow up with them
+        "snoozed_until": "TEXT",     # UTC time a job put off with "Later" comes back to Triage
     },
     "companies": {
         "domain": "TEXT",            # e.g. mistral.ai, used for the logo
@@ -436,13 +437,14 @@ def _keys(keys: str | Iterable[str]) -> list[str]:
 
 
 def set_status(keys: str | Iterable[str], status: str, dismiss_reason: str | None = None) -> None:
-    """Set the status of one job, or of every posting in a group, in one statement."""
+    """Set the status of one job, or of every posting in a group, in one statement.
+    Acting on a job put off with "Later" ends the wait."""
     keys = _keys(keys)
     marks = ", ".join("?" * len(keys))
     with connect() as conn:
         conn.execute(
             f"""
-            UPDATE jobs SET status = ?, status_updated_at = ?,
+            UPDATE jobs SET status = ?, status_updated_at = ?, snoozed_until = NULL,
                 dismiss_reason = COALESCE(?, dismiss_reason),
                 applied_at = CASE WHEN ? = 'applied' AND applied_at IS NULL THEN ? ELSE applied_at END
             WHERE key IN ({marks})
@@ -451,13 +453,23 @@ def set_status(keys: str | Iterable[str], status: str, dismiss_reason: str | Non
         )
 
 
+def snooze(keys: str | Iterable[str], until: str | None) -> None:
+    """Keep a job (every posting in a group) out of Triage until this UTC time.
+    None ends the snooze. The status stays as it is."""
+    keys = _keys(keys)
+    marks = ", ".join("?" * len(keys))
+    with connect() as conn:
+        conn.execute(f"UPDATE jobs SET snoozed_until = ? WHERE key IN ({marks})", (until, *keys))
+
+
 def status_snapshot(keys: str | Iterable[str]) -> list[dict]:
     """Each job's status fields as they are now, to put back with restore_status (Undo)."""
     keys = _keys(keys)
     marks = ", ".join("?" * len(keys))
     with connect() as conn:
         rows = conn.execute(
-            f"SELECT key, status, status_updated_at, dismiss_reason FROM jobs WHERE key IN ({marks})", keys)
+            f"SELECT key, status, status_updated_at, dismiss_reason, snoozed_until FROM jobs WHERE key IN ({marks})",
+            keys)
         return [dict(row) for row in rows]
 
 
@@ -466,7 +478,7 @@ def restore_status(snapshot: list[dict]) -> None:
     with connect() as conn:
         conn.executemany(
             "UPDATE jobs SET status = :status, status_updated_at = :status_updated_at, "
-            "dismiss_reason = :dismiss_reason WHERE key = :key", snapshot)
+            "dismiss_reason = :dismiss_reason, snoozed_until = :snoozed_until WHERE key = :key", snapshot)
 
 
 APPLICATION_FIELDS = ("status", "applied_at", "contact", "contact_role", "contact_how", "follow_up_date",

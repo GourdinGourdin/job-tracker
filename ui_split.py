@@ -3,8 +3,8 @@
 Left: a thin list of jobs (logo, title, company, score), 25 per page.
 Right: the selected job's details, actions and description.
 
-Click a row to open it: just looking changes nothing. Save, Applied and
-Dismiss are what take a job out of Triage (and jump to the next one).
+Click a row to open it: just looking changes nothing. Save, Applied,
+Later and Dismiss are what take a job out of Triage (and jump to the next one).
 
 Each view has a `prefix` ("tr" for Triage, "ex" for Explore) so its widgets
 and its "current job" never mix with the other view's.
@@ -23,8 +23,8 @@ import application_kit
 import db
 from prefilter import is_vie_or_graduate
 from locations import short_label
-from ui_common import (ALL_STATUSES, CATEGORIES, DISMISS_REASONS, PIPELINE_STATUSES, STATUS_LABELS,
-                       WORK_MODES, ago, bump_data, has, logo_html, score_level)
+from ui_common import (ALL_STATUSES, CATEGORIES, DISMISS_REASONS, PIPELINE_STATUSES, SNOOZE_DAYS, STATUS_LABELS,
+                       WORK_MODES, ago, bump_data, has, logo_html, score_level, snooze_end, snooze_label, snoozed)
 
 LIST_PAGE = 25
 PANE_HEIGHT = 620
@@ -39,17 +39,42 @@ def _go(prefix: str, key: str):
     st.session_state[f"{prefix}_cur"] = key
 
 
+def _remember_for_undo(prefix: str, job_keys, title: str, label: str):
+    """Keep the job as it is now, for the Undo bar ('<label>: <title>  [Undo]')."""
+    st.session_state[f"undo_{prefix}_job"] = {
+        "snapshot": db.status_snapshot(job_keys), "title": title, "label": label,
+        "key": st.session_state.get(f"{prefix}_cur"), "until": _clock() + UNDO_SECONDS}
+
+
 def _act(prefix: str, job_keys, title: str, status: str, reason: str | None, next_key: str | None):
     """`job_keys`: one key, or every posting of a job listed in several cities."""
-    if status == "dismissed":  # remember the job as it was, for the Undo button
-        st.session_state[f"undo_{prefix}_job"] = {
-            "snapshot": db.status_snapshot(job_keys), "title": title,
-            "key": st.session_state.get(f"{prefix}_cur"), "until": _clock() + UNDO_SECONDS}
+    if status == "dismissed":
+        _remember_for_undo(prefix, job_keys, title, "Dismissed")
     db.set_status(job_keys, status, dismiss_reason=reason)
     bump_data()
     st.session_state.toast = f"{STATUS_DONE.get(status, STATUS_LABELS.get(status, status))}: {title}"
     if next_key:
         st.session_state[f"{prefix}_cur"] = next_key
+
+
+def _later(prefix: str, job_keys, title: str, next_key: str | None):
+    """Put a job off for SNOOZE_DAYS days: it leaves Triage, then comes back by itself.
+    Its status stays "new" and it is not marked as seen."""
+    until = snooze_end()
+    label = f"Later, {snooze_label(until)}"
+    _remember_for_undo(prefix, job_keys, title, label)
+    db.snooze(job_keys, until)
+    bump_data()
+    st.session_state.toast = f"{label}: {title}"
+    if next_key:
+        st.session_state[f"{prefix}_cur"] = next_key
+
+
+def _unsnooze(job_keys, title: str):
+    """End a Later early: the job is back in Triage now."""
+    db.snooze(job_keys, None)
+    bump_data()
+    st.session_state.toast = f"Back in Triage: {title}"
 
 
 def _undo(prefix: str):
@@ -65,7 +90,7 @@ def _undo(prefix: str):
 
 @st.fragment(run_every=1)
 def undo_bar(prefix: str):
-    """'Dismissed: <job>  [Undo]' for UNDO_SECONDS after a Dismiss. Ticks every second
+    """'Dismissed: <job>  [Undo]' for UNDO_SECONDS after a Dismiss or a Later. Ticks every second
     on its own, and reruns the whole page once the time is up so the ticking stops."""
     pending = st.session_state.get(f"undo_{prefix}_job")
     if not pending:
@@ -75,7 +100,8 @@ def undo_bar(prefix: str):
         st.session_state.pop(f"undo_{prefix}_job", None)
         st.rerun(scope="app")
     with st.container(horizontal=True, vertical_alignment="center", gap="small", key=f"undobar_{prefix}"):
-        st.markdown(f'<span class="undo-text">Dismissed: {html.escape(pending["title"])}</span>',
+        st.markdown(f'<span class="undo-text">{html.escape(pending.get("label", "Dismissed"))}: '
+                    f'{html.escape(pending["title"])}</span>',
                     unsafe_allow_html=True)
         if st.button(f"Undo ({int(left + 0.999)}s)", icon=":material/undo:", key=f"undo_{prefix}",
                      type="tertiary"):
@@ -110,6 +136,8 @@ def _row(job, prefix: str, selected: bool):
     badge = (f'<span class="rscore {score_level(score)}">{int(score)}</span>' if pd.notna(score)
              else '<span class="rscore none">·</span>')
     tag = "" if job["status"] == "new" else f'<span class="rtag">{STATUS_LABELS[job["status"]]}</span>'
+    if job["status"] == "new" and job["is_snoozed"]:
+        tag = f'<span class="rtag">Later · {snooze_label(job["snoozed_until"])}</span>'
     title = html.escape(job["title"])
     sub = html.escape(f'{job["company"]} · {job["place"]}')
     with st.container(key=f"row_{prefix}_{job['key']}"):
@@ -385,6 +413,14 @@ def detail_pane(job, prefix: str, next_key: str | None):
             st.button("Applied", icon=":material/check_circle:", key=f"applied_{k}",
                       disabled=status in ("applied", "interview", "offer"),
                       on_click=_act, args=(prefix, keys, title, "applied", None, next_key))
+            if status == "new" and job.get("is_snoozed", False):
+                st.button("Back to Triage", icon=":material/move_to_inbox:", key=f"unsnooze_{k}",
+                          help=f"You put it off with Later, {snooze_label(job['snoozed_until'])}. Bring it back now.",
+                          on_click=_unsnooze, args=(keys, title))
+            elif status == "new":
+                st.button("Later", icon=":material/schedule:", key=f"later_{k}",
+                          help=f"Out of Triage for {SNOOZE_DAYS} days, then it comes back by itself.",
+                          on_click=_later, args=(prefix, keys, title, next_key))
             with st.popover("Dismiss", icon=":material/close:",
                             help="Your reasons teach the AI scoring what you don't want."):
                 st.button("Just dismiss", key=f"dismiss_{k}", type="primary", width="stretch",
@@ -467,8 +503,9 @@ def pipeline_form(job, k: str, keys: tuple):
 # -------------------------------------------------------------- split view
 
 def split_view(view: pd.DataFrame, prefix: str, auto_advance: bool) -> None:
-    """`view` is already filtered and sorted. With `auto_advance`, Save and
+    """`view` is already filtered and sorted. With `auto_advance`, Save, Later and
     Dismiss jump to the next job you haven't acted on (Triage)."""
+    view = view.assign(is_snoozed=snoozed(view))
     keys = list(view["key"])
     cur = st.session_state.get(f"{prefix}_cur")
     if cur in keys:
@@ -481,9 +518,9 @@ def split_view(view: pd.DataFrame, prefix: str, auto_advance: bool) -> None:
 
     next_key = None
     if auto_advance:
-        statuses = view["status"].tolist()
-        later = [keys[i] for i in range(idx + 1, len(keys)) if statuses[i] == "new"]
-        next_key = later[0] if later else None
+        waiting = ((view["status"] == "new") & ~view["is_snoozed"]).tolist()
+        ahead = [keys[i] for i in range(idx + 1, len(keys)) if waiting[i]]
+        next_key = ahead[0] if ahead else None
 
     left, right = st.columns([1, 1.9], gap="medium")
     with left:

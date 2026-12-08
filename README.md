@@ -38,7 +38,7 @@ Open a terminal in this folder (`job-tracker`), then:
 
 ### The four tabs
 
-- **Triage**: jobs you haven't opened yet, best fit first. Click one, then Save or Dismiss (with an optional reason, which teaches the AI scoring) and the next one opens.
+- **Triage**: jobs you haven't opened yet, best fit first. Click one, then Save or Dismiss (with an optional reason, which teaches the AI scoring) and the next one opens. Later puts a job off for 7 days: it leaves Triage and comes back by itself. Between equal scores, jobs that fit your start date come first, then Paris region or London, then the newest.
   **Add a job** (next to Refresh) takes a job link you found elsewhere. Public pages are read for you; for LinkedIn and JobTeaser, which need a login, paste the description. The job is scored straight away and opens in Triage.
 - **Pipeline**: your saved and applied jobs as a board (Saved → Applied → Interview). → moves a card on.
 - **Explore**: every job, with filters.
