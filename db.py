@@ -176,6 +176,7 @@ EXTRA_COLUMNS = {
         "contact_role": "TEXT",      # e.g. "Product lead"
         "contact_how": "TEXT",       # how you know them, e.g. "HEC alumni, met at forum"
         "follow_up_date": "TEXT",    # YYYY-MM-DD: when to follow up with them
+        "page_gone": "TEXT",         # the job page's address when it answered 404: not scored again
     },
     "companies": {
         "domain": "TEXT",            # e.g. mistral.ai, used for the logo
@@ -517,6 +518,7 @@ def jobs_to_score() -> list[sqlite3.Row]:
             FROM jobs j JOIN companies c ON c.id = j.company_id
             WHERE c.active = 1 AND j.closed = 0 AND j.filtered_reason IS NULL
               AND j.fit_score IS NULL AND j.status != 'dismissed'
+              AND (j.page_gone IS NULL OR j.page_gone != j.url)
             """
         ).fetchall()
 
@@ -572,6 +574,13 @@ def save_description(key: str, description: str) -> None:
             "UPDATE jobs SET description = ?, description_hash = ? WHERE key = ?",
             (description, _hash(description), key),
         )
+
+
+def mark_page_gone(key: str, url: str) -> None:
+    """The job's page answered 404: the posting is gone. Close it, and never try to
+    score it again while the feed gives the same address."""
+    with connect() as conn:
+        conn.execute("UPDATE jobs SET page_gone = ?, closed = 1 WHERE key = ?", (url, key))
 
 
 def save_score(key: str, score: dict, hidden_reason: str | None, model: str,

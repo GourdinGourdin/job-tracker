@@ -8,6 +8,7 @@ import gzip
 import sqlite3
 from datetime import date, datetime, timedelta, timezone
 
+import httpx
 import pytest
 
 import db
@@ -462,6 +463,52 @@ def test_each_run_keeps_a_daily_log_and_deletes_daily_logs_over_30_days_old(dail
     assert all(path.exists() for path in others)  # only dated daily logs are ever deleted
     todays = (logs / f"daily-{today:%Y-%m-%d}.log").read_text()
     assert "Fetch done" in todays
+
+
+# ------------------------------------------------------ scoring errors
+
+def page_gone(job):
+    request = httpx.Request("GET", job["url"])
+    raise httpx.HTTPStatusError("Client error '404 Not Found'", request=request,
+                                response=httpx.Response(404, request=request))
+
+
+def test_a_job_whose_page_is_gone_is_closed_and_never_tried_again(daily_run, monkeypatch):
+    """Sites like Vinci list a job, then its page answers 404 when scoring downloads
+    the description. It used to fail again at every run."""
+    tried = []
+
+    def description(job):
+        tried.append(job["title"])
+        return page_gone(job) if job["title"].startswith("Gone") else "Join our team."
+
+    monkeypatch.setattr(scoring, "DESCRIPTIONS", {COMPANY.ats: description})
+    # Newest posting first: the five gone pages are tried before the good job.
+    jobs = [posting("Strategy Intern", description="")] + [posting(f"Gone Role {n}", description="") for n in range(5)]
+    result = daily_run(jobs)
+
+    assert result.job("Gone Role 0")["closed"] == 1
+    assert result.job("Gone Role 0")["fit_score"] is None
+    assert result.job("Strategy Intern")["fit_score"] is not None  # 5 gone pages don't stop scoring
+    daily_run(jobs)  # the feed still lists them
+    assert tried.count("Gone Role 0") == 1
+
+
+def test_a_network_error_while_scoring_is_tried_again_next_run(daily_run, monkeypatch):
+    tried = []
+
+    def description(job):
+        tried.append(job["title"])
+        if len(tried) == 1:
+            raise httpx.ConnectError("[Errno 8] nodename nor servname provided, or not known")
+        return "Join our team."
+
+    monkeypatch.setattr(scoring, "DESCRIPTIONS", {COMPANY.ats: description})
+    first = daily_run([posting("Strategy Intern", description="")])
+    assert first.job("Strategy Intern")["fit_score"] is None
+    assert first.job("Strategy Intern")["closed"] == 0
+    second = daily_run([posting("Strategy Intern", description="")])
+    assert second.job("Strategy Intern")["fit_score"] is not None
 
 
 def test_scoring_restarts_ollama_when_it_stops_midway(daily_run, monkeypatch):
