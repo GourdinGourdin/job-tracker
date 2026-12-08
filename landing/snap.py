@@ -61,7 +61,7 @@ class Page:
         result = await self.call("Runtime.evaluate", expression=expression, awaitPromise=True)
         return result.get("result", {}).get("value")
 
-    async def wait_for(self, expression: str, what: str, seconds: int = 60):
+    async def wait_for(self, expression: str, what: str, seconds: int = 150):
         deadline = time.time() + seconds
         while time.time() < deadline:
             if await self.evaluate(expression):
@@ -75,7 +75,7 @@ async def shot(page: Page, url: str, out: str) -> None:
                     deviceScaleFactor=SCALE, mobile=False)
     await page.call("Page.navigate", url=url)
     await page.wait_for(DASHBOARD_READY, "The dashboard drawing the Triage list")
-    await asyncio.sleep(2.5)  # company logos and the last fade-ins
+    await asyncio.sleep(5)  # company logos and the last fade-ins
     data = await page.call("Page.captureScreenshot", format="png",
                            clip={"x": 0, "y": TOP_CROP, "width": WIDTH, "height": HEIGHT - TOP_CROP, "scale": 1})
     Path(out).write_bytes(base64.b64decode(data["data"]))

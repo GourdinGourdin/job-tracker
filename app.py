@@ -318,7 +318,7 @@ if tab_settings.open:
 
         with right:
             st.subheader("Update jobs")
-            st.caption("Fetches every company's jobs, then scores new ones for up to 60 minutes.")
+            st.caption("Fetches every company's jobs, then scores new ones for up to 25 minutes.")
             if st.button("Run now", type="primary"):
                 from run_daily import run  # imported here so the dashboard starts fast
 
