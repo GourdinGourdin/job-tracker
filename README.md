@@ -60,6 +60,13 @@ http://localhost:8501/?demo=1. It hides your notes, contacts, follow-ups, next s
 and kits, your CV and brief, and your dismiss reasons. Jobs, scores and the AI's reasons stay. A "Demo mode"
 pill shows in the header. It is remembered until you switch it off (or open `?demo=0`).
 
+## Landing page
+
+`landing/index.html` is the one-page pitch for **Shortlist** (Tailwind from its online script, no build step).
+Double-click it to open; its buttons go to the dashboard at http://localhost:8501. It follows the Mac's
+light/dark setting and works without Wi-Fi (it falls back to `landing/tailwind-offline.css`; logos then show initials).
+To refresh its dashboard screenshots and numbers, see [landing/screenshots.md](landing/screenshots.md).
+
 ## Files
 
 | File | What it does |
