@@ -6,7 +6,7 @@ it fixed."""
 
 import gzip
 import sqlite3
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
@@ -250,18 +250,41 @@ def test_each_run_makes_a_readable_backup_and_keeps_14(daily_run, tracker):
 
 # ------------------------------------------------- notification (issue #8)
 
-def test_a_strong_new_job_shows_a_notification_naming_the_company(daily_run):
+def test_a_job_scored_80_shows_a_shortlist_notification_with_title_company_and_score(daily_run):
     result = daily_run([posting("AI Deployment Strategist")])  # scores 80
-    assert len(result.notifications) == 1
-    title, message = result.notifications[0]
-    assert title == "Job Tracker"
-    assert message.startswith("1 strong new job (75+): Acme AI.")
+    assert result.notifications == [(
+        "Shortlist: 1 new job scored 80+",
+        "AI Deployment Strategist · Acme AI · 80\nOpen http://localhost:8501",
+    )]
 
 
-def test_no_notification_without_a_strong_new_job(daily_run):
+def test_the_notification_lists_the_3_best_new_jobs(daily_run):
     result = daily_run(
-        [posting("Decent Fit Role"), posting("People Partner"), posting("Senior Solutions Engineer")],
+        [posting("Strategy Intern"), posting("AI Deployment Strategist"), posting("Solutions Engineer"),
+         posting("Product Analyst"), posting("Business Analyst")],
         answers={
+            "Strategy Intern": model_answer(role_match=8, level_match=8, profile_match=8),           # 80
+            "AI Deployment Strategist": model_answer(role_match=9, level_match=9, profile_match=9),  # 90
+            "Solutions Engineer": model_answer(role_match=9, level_match=8, profile_match=9),        # 87
+            "Product Analyst": model_answer(role_match=8, level_match=9, profile_match=8),           # 83
+            "Business Analyst": model_answer(role_match=8, level_match=7, profile_match=8),          # 77
+        },
+    )
+    assert result.notifications == [(
+        "Shortlist: 4 new jobs scored 80+",
+        "AI Deployment Strategist · Acme AI · 90\n"
+        "Solutions Engineer · Acme AI · 87\n"
+        "Product Analyst · Acme AI · 83\n"
+        "Open http://localhost:8501",
+    )]
+
+
+def test_no_notification_without_a_new_job_scored_80_plus(daily_run):
+    result = daily_run(
+        [posting("Good Fit Role"), posting("Decent Fit Role"), posting("People Partner"),
+         posting("Senior Solutions Engineer")],
+        answers={
+            "Good Fit Role": model_answer(role_match=8, level_match=7, profile_match=8),    # 77: under 80
             "Decent Fit Role": model_answer(role_match=6, level_match=7, profile_match=5),  # 62
             "People Partner": model_answer(is_tech_ai_data_role=False),                     # strong but hidden
         },                                                                                  # Senior: cut by the rules
@@ -274,6 +297,64 @@ def test_a_job_already_notified_is_not_notified_again(daily_run):
     with db.connect() as conn:  # the next run is a day later (timestamps count whole seconds)
         conn.execute("UPDATE jobs SET scored_at = '2000-01-01T00:00:00+00:00'")
     assert daily_run([posting("AI Deployment Strategist")]).notifications == []
+
+
+# ---------------------------------------------------- deadline reminders
+
+def deadline_reminders(result):
+    return [(title, message) for title, message in result.notifications if "deadline" in title]
+
+
+def save_jobs_with_deadlines(daily_run, deadlines, status="saved"):
+    """First run: the model finds these deadlines. Then you save the jobs."""
+    postings = [posting(title) for title in deadlines]
+    answers = {title: model_answer(apply_by=day) for title, day in deadlines.items()}
+    first = daily_run(postings, answers)
+    for title in deadlines:
+        db.set_status(first.job(title)["key"], status)
+    return postings, answers
+
+
+def test_a_saved_job_gets_one_reminder_3_days_before_its_deadline(daily_run):
+    # Today is Wednesday 9 December 2026 in tests.
+    postings, answers = save_jobs_with_deadlines(daily_run, {"Graduate Programme - Strategy": "2026-12-12"})
+
+    assert deadline_reminders(daily_run(postings, answers)) == [(
+        "Shortlist: deadline in 3 days",
+        "Graduate Programme - Strategy · Acme AI · apply by Sat 12 Dec\nOpen http://localhost:8501",
+    )]
+    assert deadline_reminders(daily_run(postings, answers)) == []  # never twice
+
+
+def test_no_reminder_before_the_last_3_days_after_the_deadline_or_once_applied(daily_run, monkeypatch):
+    postings, answers = save_jobs_with_deadlines(
+        daily_run, {"In Four Days": "2026-12-13", "Deadline Passed": "2026-12-08"})
+    applied = posting("Already Applied")
+    unsaved = posting("Not Saved")
+    first = daily_run(postings + [applied, unsaved],
+                      {**answers, applied.title: model_answer(apply_by="2026-12-10"),
+                       unsaved.title: model_answer(apply_by="2026-12-10")})
+    db.set_status(first.job("Already Applied")["key"], "applied")
+    assert deadline_reminders(daily_run(postings, answers)) == []
+
+    # The Mac was off on Thursday, 3 days before: the reminder comes on Friday.
+    monkeypatch.setattr(run_daily, "today", lambda: date(2026, 12, 11))
+    assert deadline_reminders(daily_run(postings, answers)) == [(
+        "Shortlist: deadline in 2 days",
+        "In Four Days · Acme AI · apply by Sun 13 Dec\nOpen http://localhost:8501",
+    )]
+
+
+def test_deadlines_due_together_share_one_reminder_soonest_first(daily_run):
+    postings, answers = save_jobs_with_deadlines(
+        daily_run, {"Strategy Intern": "2026-12-12", "Graduate Programme - Strategy": "2026-12-09"})
+
+    assert deadline_reminders(daily_run(postings, answers)) == [(
+        "Shortlist: 2 deadlines in the next 3 days",
+        "Graduate Programme - Strategy · Acme AI · apply by Wed 9 Dec\n"
+        "Strategy Intern · Acme AI · apply by Sat 12 Dec\n"
+        "Open http://localhost:8501",
+    )]
 
 
 # ---------------------------------------------- catch-up after sleep (issue #9)

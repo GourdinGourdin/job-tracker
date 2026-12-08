@@ -28,7 +28,7 @@ def on_day(monkeypatch):
 
 
 def weekly(result):
-    return [message for title, message in result.notifications if title == "Job Tracker · weekly review"]
+    return [message for title, message in result.notifications if title == "Shortlist · weekly review"]
 
 
 def test_sunday_run_shows_the_weekly_review_with_counts_and_the_dashboard_url(daily_run, on_day):

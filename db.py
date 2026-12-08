@@ -104,6 +104,14 @@ CREATE TABLE IF NOT EXISTS tasks (
     total       INTEGER
 );
 
+-- Reminders already shown, so each is shown once per job (kind: 'deadline').
+CREATE TABLE IF NOT EXISTS reminders_sent (
+    job_key TEXT NOT NULL,
+    kind    TEXT NOT NULL,
+    sent_at TEXT NOT NULL,
+    PRIMARY KEY (job_key, kind)
+);
+
 -- Your dashboard choices that must survive a restart (theme, Explore presets...).
 -- The value is JSON.
 CREATE TABLE IF NOT EXISTS settings (
@@ -845,3 +853,28 @@ def set_filtered_reason(key: str, reason: str | None) -> None:
     """Mark a job as removed by a rule (or put it back with None)."""
     with connect() as conn:
         conn.execute("UPDATE jobs SET filtered_reason = ? WHERE key = ?", (reason, key))
+
+
+# -------------------------------------------------------- deadline reminders
+
+def deadlines_to_remind(today: date, days: int) -> list[sqlite3.Row]:
+    """Jobs you saved (not applied to yet), still open, whose application deadline
+    (apply_by) is between `today` and `days` days later, and not reminded yet.
+    Soonest deadline first."""
+    with connect() as conn:
+        return conn.execute(
+            """
+            SELECT j.key, j.title, j.apply_by, c.name AS company
+            FROM jobs j JOIN companies c ON c.id = j.company_id
+            WHERE j.status = 'saved' AND j.closed = 0 AND j.apply_by BETWEEN ? AND ?
+              AND NOT EXISTS (SELECT 1 FROM reminders_sent r WHERE r.job_key = j.key AND r.kind = 'deadline')
+            ORDER BY j.apply_by, j.title
+            """,
+            (today.isoformat(), (today + timedelta(days=days)).isoformat()),
+        ).fetchall()
+
+
+def record_reminders(keys: Iterable[str], kind: str) -> None:
+    with connect() as conn:
+        conn.executemany("INSERT OR IGNORE INTO reminders_sent (job_key, kind, sent_at) VALUES (?, ?, ?)",
+                         [(key, kind, now()) for key in keys])

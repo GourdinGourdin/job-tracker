@@ -43,7 +43,11 @@ SCORING_MINUTES_PER_RUN = 60
 # Failed companies are tried again after these waits (in seconds).
 RETRY_WAITS = [30, 120, 300, 600]
 # A notification is shown for new jobs that pass every rule and score at least this.
-NOTIFY_MIN_SCORE = 75
+NOTIFY_MIN_SCORE = 80
+# Notification titles start with the product's name.
+APP_NAME = "Shortlist"
+# A job you saved gets one reminder when its application deadline is this many days away (or less).
+REMINDER_DAYS = 3
 # "New" = first seen in the last 2 days (a job found yesterday but scored today
 # still counts; old jobs scored again after "Rescore everything" do not).
 NEW_JOB_DAYS = 2
@@ -85,16 +89,17 @@ notify = mac_notification
 
 
 def notify_strong_new_jobs(run_started_at: str, log=print) -> None:
+    """One notification for the new jobs scored NOTIFY_MIN_SCORE or more: the 3 best as
+    "Title · Company · score", then the dashboard address. None if there are none."""
     first_seen_since = (datetime.fromisoformat(run_started_at) - timedelta(days=NEW_JOB_DAYS)).isoformat(timespec="seconds")
     jobs = db.strong_new_jobs(run_started_at, first_seen_since, NOTIFY_MIN_SCORE)
     if not jobs:
         return
-    companies = list(dict.fromkeys(job["company"] for job in jobs))  # best first, no repeats
-    top = ", ".join(companies[:3]) + (" and others" if len(companies) > 3 else "")
-    count = f"{len(jobs)} strong new job{'s' if len(jobs) > 1 else ''}"
+    title = f"{APP_NAME}: {len(jobs)} new job{'s' if len(jobs) > 1 else ''} scored {NOTIFY_MIN_SCORE}+"
+    best = [f"{job['title']} · {job['company']} · {job['fit_score']}" for job in jobs[:3]]
     try:  # a notification problem must not fail the update
-        notify("Job Tracker", f"{count} ({NOTIFY_MIN_SCORE}+): {top}. Open {DASHBOARD_URL}")
-        log(f"Notification: {count} ({top}).")
+        notify(title, "\n".join(best + [f"Open {DASHBOARD_URL}"]))
+        log(f"Notification: {title} ({'; '.join(best)}).")
     except Exception as error:
         log(f"Notification FAILED: {error}")
 
@@ -127,11 +132,40 @@ def notify_weekly_review(log=print) -> None:
     try:  # a review problem must not fail the update
         text = weekly_review.summary(weekly_review.build())
         if text:
-            notify("Job Tracker · weekly review", f"{text}. Open {DASHBOARD_URL}")
+            notify(f"{APP_NAME} · weekly review", f"{text}. Open {DASHBOARD_URL}")
         db.record_weekly_review(db.last_sunday(today()))
         log(f"Weekly review: {text or 'nothing needs attention'}.")
     except Exception as error:
         log(f"Weekly review FAILED: {error}")
+
+
+def notify_deadlines(log=print) -> None:
+    """Once per job: a reminder when a job you saved (not applied to yet) has its
+    application deadline in the next REMINDER_DAYS days. If the Mac was off on the
+    first of those days, the reminder comes at the next run before the deadline."""
+    day = today()
+    jobs = db.deadlines_to_remind(day, REMINDER_DAYS)
+    if not jobs:
+        return
+    if len(jobs) == 1:
+        days_left = (date.fromisoformat(jobs[0]["apply_by"]) - day).days
+        when = {0: "today", 1: "tomorrow"}.get(days_left, f"in {days_left} days")
+        title = f"{APP_NAME}: deadline {when}"
+    else:
+        title = f"{APP_NAME}: {len(jobs)} deadlines in the next {REMINDER_DAYS} days"
+    lines = [f"{job['title']} · {job['company']} · apply by {_short_date(job['apply_by'])}" for job in jobs]
+    try:  # a notification problem must not fail the update
+        notify(title, "\n".join(lines + [f"Open {DASHBOARD_URL}"]))
+        db.record_reminders([job["key"] for job in jobs], "deadline")  # only once shown: never twice
+        log(f"Deadline reminder: {'; '.join(lines)}.")
+    except Exception as error:
+        log(f"Deadline reminder FAILED: {error}")
+
+
+def _short_date(iso_day: str) -> str:
+    """'2026-12-12' -> 'Sat 12 Dec'."""
+    day = date.fromisoformat(iso_day)
+    return f"{day:%a} {day.day} {day:%b}"
 
 
 def delete_old_daily_logs(log=print) -> None:
@@ -255,6 +289,7 @@ def run(log=print) -> dict:
     db.finish_run(run_id, stats, lines, failed_companies=[c["name"] for c in failed])
     db.add_scoring_stats(run_id, scored["scored"], scored["tokens"])
     notify_strong_new_jobs(run_started_at, log=log)
+    notify_deadlines(log=log)
     notify_weekly_review(log=log)
     return stats
 
