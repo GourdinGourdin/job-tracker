@@ -189,6 +189,9 @@ def init_db() -> None:
             for name, sql_type in columns.items():
                 if name not in existing:
                     conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {sql_type}")
+        # Without this, counting each company's jobs reads every job once per company
+        # (about 1 second on each click in the dashboard).
+        conn.execute("CREATE INDEX IF NOT EXISTS jobs_by_company ON jobs (company_id, closed)")
 
 
 # ---------------------------------------------------------------- companies

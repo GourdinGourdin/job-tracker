@@ -19,7 +19,8 @@ import db
 from fetchers import FETCHERS
 from models import Company
 from ui_common import (CATEGORIES, FITS_START_HELP, THEMES, apply_theme, below_shelf, current_theme, fits_start,
-                       header_counts, inject_css, load_jobs, merge_groups, search_jobs, set_theme, triage_queue)
+                       header_counts, inject_css, load_jobs, merge_groups, search_jobs, set_theme, triage_queue,
+                       triage_summary)
 from ui_companies import (HEALTH_COLUMNS, HEALTH_READ_ONLY, health_table, manual_check_list, manual_companies,
                           to_check_button)
 from ui_add import add_job_popover, show_added_job
@@ -56,9 +57,9 @@ def fetched_ago(iso_text) -> str:
 
 
 to_score = progress["pending"]
-queue = triage_queue(all_jobs, include_low=True)  # Triage applies the low-score shelf itself
+queue, counts = triage_summary()  # the queue includes low scores: Triage applies the shelf itself
 pills = "".join(f'<div class="stat{" accent" if i == 0 else ""}"><b>{value:,}</b><span>{label}</span></div>'
-                for i, (value, label) in enumerate(header_counts(all_jobs)))
+                for i, (value, label) in enumerate(counts))
 scoring_note = f" · {to_score:,} jobs waiting for a score" if to_score else ""
 with st.container(horizontal=True, vertical_alignment="bottom", gap="small", key="header_row"):
     st.markdown(

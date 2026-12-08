@@ -62,6 +62,18 @@ def load_jobs(include_closed: bool) -> pd.DataFrame:
     return _load_jobs(include_closed, st.session_state.get("data_version", 0))
 
 
+def triage_summary() -> tuple[pd.DataFrame, list[tuple[int, str]]]:
+    """The Triage queue (low scores included) and the header pills. Grouping every
+    job takes ~0.3 s, so it is done once per data change, not on every click."""
+    return _triage_summary(st.session_state.get("data_version", 0))
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def _triage_summary(version: int) -> tuple[pd.DataFrame, list[tuple[int, str]]]:
+    df = _load_jobs(True, version)
+    return triage_queue(df, include_low=True), header_counts(df)
+
+
 @st.cache_data(ttl=60, show_spinner=False)
 def _load_jobs(include_closed: bool, version: int) -> pd.DataFrame:
     df = db.jobs_dataframe(include_closed)
