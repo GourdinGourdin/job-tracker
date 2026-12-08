@@ -25,4 +25,12 @@ Everything runs on copies: the live `tracker.db` and the dashboard on 8501 are n
    uv run python landing/snap.py css
    ```
 
+4. **Pictures of the page itself** (for a PR or a slide), at projector size 1280×720:
+
+   ```bash
+   uv run python landing/snap.py page landing/preview/landing-hero.png
+   uv run python landing/snap.py page /tmp/full.png --full            # whole page
+   uv run python landing/snap.py page /tmp/offline.png --offline      # check it works without Wi-Fi
+   ```
+
 Then double-click `landing/index.html` to check.

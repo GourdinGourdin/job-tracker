@@ -1,7 +1,9 @@
-"""Two small jobs for the landing page, done in a headless browser (throwaway profile, never yours):
+"""Small jobs for the landing page, done in a headless browser (throwaway profile, never yours):
 
     uv run python landing/snap.py shot URL OUT.png    # picture of the dashboard (used by screenshots.sh)
     uv run python landing/snap.py css                 # refresh landing/tailwind-offline.css
+    uv run python landing/snap.py page OUT.png [--full] [--offline] [--dark]
+                                                      # picture of index.html at 1280x720 (a projector)
 
 It uses the first of Chrome, Brave, Edge or Chromium found in /Applications.
 
@@ -13,6 +15,9 @@ only then takes the picture.
 css: index.html styles itself with Tailwind's online script. If the projector's Wi-Fi
 is down, it falls back to tailwind-offline.css: the CSS that script generated for this
 page, saved here. Run this again after changing classes in index.html.
+
+page: --full takes the whole page, not just the first screen. --offline blocks
+Tailwind's online script, to check the offline fallback. --dark uses the dark look.
 """
 
 import asyncio
@@ -97,6 +102,31 @@ async def css(page: Page) -> None:
     print(f"Saved {out.name} ({len(text) // 1024} KB)")
 
 
+async def page_shot(page: Page, out: str, full: bool, offline: bool, dark: bool) -> None:
+    await page.call("Emulation.setDeviceMetricsOverride", width=1280, height=720, deviceScaleFactor=2, mobile=False)
+    await page.call("Emulation.setEmulatedMedia", features=[
+        {"name": "prefers-color-scheme", "value": "dark" if dark else "light"}])
+    if offline:
+        await page.call("Network.enable")
+        await page.call("Network.setBlockedURLs", urls=["*tailwindcss.com*"])
+    await page.call("Page.navigate", url=(LANDING / "index.html").as_uri())
+    await page.wait_for("document.readyState === 'complete'", "Loading the page")
+    styled = await page.evaluate("getComputedStyle(document.querySelector('h1')).fontWeight === '600'")
+    if not styled:
+        sys.exit("The page loaded without its styles.")
+    await page.wait_for("getComputedStyle(document.querySelector('h1')).opacity === '1'", "The headline fading in")
+    await asyncio.sleep(2)  # the rest of the hero and the logos
+    clip = {"x": 0, "y": 0, "width": 1280, "height": 720, "scale": 1}
+    if full:
+        # Show every section (they normally fade in as you scroll), then measure the page.
+        await page.evaluate("document.querySelectorAll('[data-reveal]').forEach(e => e.classList.add('in')); true")
+        await asyncio.sleep(1)
+        clip["height"] = await page.evaluate("document.documentElement.scrollHeight")
+    data = await page.call("Page.captureScreenshot", format="png", clip=clip, captureBeyondViewport=full)
+    Path(out).write_bytes(base64.b64decode(data["data"]))
+    print(f"Saved {out}" + (" (offline: Tailwind's script blocked)" if offline else ""))
+
+
 def run(job) -> None:
     browser = find_browser()
     profile = tempfile.mkdtemp()
@@ -133,5 +163,8 @@ if __name__ == "__main__":
         run(lambda page: shot(page, *rest))
     elif mode == "css":
         run(css)
+    elif mode == "page" and rest:
+        flags = set(rest[1:])
+        run(lambda page: page_shot(page, rest[0], "--full" in flags, "--offline" in flags, "--dark" in flags))
     else:
         sys.exit(__doc__)
