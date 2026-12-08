@@ -183,6 +183,10 @@ EXTRA_COLUMNS = {
         "domain": "TEXT",            # e.g. mistral.ai, used for the logo
         "last_ok_at": "TEXT",        # time of the last fetch that worked
     },
+    "tasks": {
+        "job_keys": "TEXT",          # JSON list: the postings an application kit is for
+        "error": "TEXT",             # why the task failed, in words to show
+    },
     "runs": {
         "jobs_scored": "INTEGER DEFAULT 0",
         "tokens_used": "INTEGER DEFAULT 0",
@@ -511,6 +515,34 @@ def update_application(keys: str | Iterable[str], fields: dict) -> None:
             conn.execute(f"UPDATE jobs SET {assignments} WHERE key IN ({marks})", (*fields.values(), *keys))
 
 
+def append_notes(keys: str | Iterable[str], text: str) -> None:
+    """Add `text` after a blank line at the end of each posting's notes, in one
+    statement: whatever the notes hold at that moment stays."""
+    keys = _keys(keys)
+    marks = ", ".join("?" * len(keys))
+    with connect() as conn:
+        conn.execute(
+            f"""
+            UPDATE jobs SET notes = CASE
+                WHEN notes IS NULL OR trim(notes, char(32, 9, 10, 13)) = '' THEN ?
+                ELSE rtrim(notes, char(32, 9, 10, 13)) || char(10) || char(10) || ? END
+            WHERE key IN ({marks})
+            """,
+            (text, text, *keys),
+        )
+
+
+def job_with_company(key: str) -> dict | None:
+    """One posting with its company's name and category (what the AI prompts need)."""
+    with connect() as conn:
+        row = conn.execute(
+            """
+            SELECT j.*, c.name AS company, c.category FROM jobs j JOIN companies c ON c.id = j.company_id
+            WHERE j.key = ?
+            """, (key,)).fetchone()
+    return dict(row) if row else None
+
+
 def notes_of(key: str) -> str | None:
     with connect() as conn:
         row = conn.execute("SELECT notes FROM jobs WHERE key = ?", (key,)).fetchone()
@@ -738,6 +770,74 @@ def set_task_pid(name: str, pid: int) -> None:
 def finish_task(name: str) -> None:
     with connect() as conn:
         conn.execute("UPDATE tasks SET finished_at = ? WHERE name = ? AND finished_at IS NULL", (now(), name))
+
+
+# Application kits drafted in the background (application_kit.py): one tasks row per
+# job, named "kit:<key of its first posting>". started_at = when it was queued, pid =
+# the worker drafting it (NULL while it waits), finished_at = when it was done or failed.
+KIT_PREFIX = "kit:"
+
+
+def queue_kit(keys: str | Iterable[str]) -> bool:
+    """Queue an application kit for a job (every posting in `keys`). Returns False, and
+    queues nothing, if one of these postings already had a kit queued, drafted or tried."""
+    keys = _keys(keys)
+    names = [KIT_PREFIX + k for k in keys]
+    marks = ", ".join("?" * len(names))
+    with connect() as conn:
+        if conn.execute(f"SELECT 1 FROM tasks WHERE name IN ({marks})", names).fetchone():
+            return False
+        added = conn.execute("INSERT OR IGNORE INTO tasks (name, started_at, job_keys) VALUES (?, ?, ?)",
+                             (names[0], now(), json.dumps(keys)))
+    return added.rowcount == 1
+
+
+def claim_next_kit(pid: int) -> dict | None:
+    """Give the oldest waiting kit to worker `pid`: {"name", "job_keys"}. None when none waits."""
+    with connect() as conn:
+        while True:
+            row = conn.execute(
+                f"SELECT name, job_keys FROM tasks WHERE name LIKE '{KIT_PREFIX}%' AND finished_at IS NULL "
+                "AND pid IS NULL ORDER BY started_at, rowid LIMIT 1").fetchone()
+            if row is None:
+                return None
+            taken = conn.execute("UPDATE tasks SET pid = ? WHERE name = ? AND pid IS NULL", (pid, row["name"]))
+            conn.commit()
+            if taken.rowcount == 1:
+                return {"name": row["name"], "job_keys": json.loads(row["job_keys"])}
+
+
+def kit_of(keys: str | Iterable[str]) -> dict | None:
+    """The kit task of a job (any of its postings), or None if it never had one."""
+    names = [KIT_PREFIX + k for k in _keys(keys)]
+    marks = ", ".join("?" * len(names))
+    with connect() as conn:
+        row = conn.execute(f"SELECT * FROM tasks WHERE name IN ({marks}) ORDER BY started_at LIMIT 1",
+                           names).fetchone()
+    return dict(row) if row else None
+
+
+def kits_waiting() -> bool:
+    """Kits queued or being drafted."""
+    with connect() as conn:
+        return conn.execute(f"SELECT 1 FROM tasks WHERE name LIKE '{KIT_PREFIX}%' "
+                            "AND finished_at IS NULL LIMIT 1").fetchone() is not None
+
+
+def requeue_unfinished_kits() -> None:
+    """Kits a stopped worker left half-drafted wait in the queue again."""
+    with connect() as conn:
+        conn.execute(f"UPDATE tasks SET pid = NULL WHERE name LIKE '{KIT_PREFIX}%' AND finished_at IS NULL")
+
+
+def drop_kit(name: str) -> None:
+    with connect() as conn:
+        conn.execute("DELETE FROM tasks WHERE name = ?", (name,))
+
+
+def finish_kit(name: str, error: str | None = None) -> None:
+    with connect() as conn:
+        conn.execute("UPDATE tasks SET finished_at = ?, error = ? WHERE name = ?", (now(), error, name))
 
 
 def add_scoring_stats(run_id: int, jobs_scored: int, tokens_used: int) -> None:

@@ -51,6 +51,8 @@ def _act(prefix: str, job_keys, title: str, status: str, reason: str | None, nex
     if status == "dismissed":
         _remember_for_undo(prefix, job_keys, title, "Dismissed")
     db.set_status(job_keys, status, dismiss_reason=reason)
+    if status == "saved":
+        application_kit.draft_in_background(job_keys)  # ready by the time you open it
     bump_data()
     st.session_state.toast = f"{STATUS_DONE.get(status, STATUS_LABELS.get(status, status))}: {title}"
     if next_key:
@@ -114,9 +116,25 @@ def _save_pipeline(job_keys, form_key: str):
               for name in ("status", "next_step", "next_step_date", "contact", "contact_role", "contact_how",
                            "follow_up_date", "notes")}
     values = {k: (v.isoformat() if isinstance(v, date) else (v or None)) for k, v in values.items()}
+    notes = _with_added_notes(values["notes"] or "", st.session_state.get(f"{form_key}_notes_base", ""),
+                              db.notes_of(job_keys[0]) or "")
+    values["notes"] = notes or None
+    st.session_state[f"{form_key}_notes"] = st.session_state[f"{form_key}_notes_base"] = notes
+    was = db.job_by_key(job_keys[0])["status"]
     db.update_application(job_keys, values)
+    if values["status"] == "saved" and was != "saved":
+        application_kit.draft_in_background(job_keys)
     bump_data()
     st.session_state.toast = "Application updated"
+
+
+def _with_added_notes(typed: str, drawn: str, stored: str) -> str:
+    """The notes to save from the form: what you typed, plus what was added to the
+    notes since the form was drawn (an application kit drafted in the background)."""
+    if stored == drawn or not stored.startswith(drawn.rstrip()):
+        return typed
+    added = stored[len(drawn.rstrip()):].strip()
+    return f"{typed.rstrip()}\n\n{added}" if typed.strip() else added
 
 
 # -------------------------------------------------------------------- list
@@ -447,16 +465,62 @@ def detail_pane(job, prefix: str, next_key: str | None):
 
 
 KIT_STATUSES = ("saved", "applied")
+KIT_POLL_SECONDS = 3
+# The kit drafted in the background on Save: (in the job's details, in a To apply row)
+KIT_WORDS = {"drafting": (":material/hourglass_top: Drafting your application kit… You can keep working.",
+                          "Drafting kit…"),
+             "ready": (":material/check_circle: Kit ready, in your notes", "Kit ready"),
+             "failed": ("Kit not drafted: {message}", "Kit not drafted")}
+
+
+def kit_label(keys: tuple, state, compact: bool):
+    """Where the job's application kit is. While it is being drafted, the label checks
+    again every few seconds and refreshes the page once the kit is in the notes."""
+    if state and state[0] == "drafting":
+        with st.container(width="content" if compact else "stretch"):  # the fragment's block would stretch
+            st.fragment(_kit_label_live, run_every=KIT_POLL_SECONDS)(keys, compact)
+    else:
+        _kit_label(state, compact)
+
+
+def _kit_label_live(keys: tuple, compact: bool):
+    application_kit.keep_drafting()  # starts the worker again if it stopped (crash, Mac restarted)
+    state = application_kit.kit_state(keys)
+    if state is None or state[0] != "drafting":
+        bump_data()
+        st.rerun(scope="app")  # the notes, the list and every label at once
+    _kit_label(state, compact)
+
+
+def _kit_label(state, compact: bool):
+    if state is None:
+        if compact:  # an empty slot, so the scores line up in the To apply list
+            st.markdown('<span class="ta-kit none"></span>', unsafe_allow_html=True, width="content")
+        return
+    name, message = state
+    text = KIT_WORDS[name][1 if compact else 0].format(message=message)
+    if compact:
+        st.markdown(f'<span class="ta-kit {name}">{html.escape(text)}</span>', unsafe_allow_html=True,
+                    width="content")
+    else:
+        st.markdown(f'<span class="kit-state {name}">{text}</span>' if name == "failed" else text,
+                    unsafe_allow_html=name == "failed")
 
 
 def _application_kit(job, k: str, keys: tuple):
-    """The "Prepare application" button. Returns the job (with its new notes once
-    the kit is added) and the kit text to show, or None."""
-    clicked = st.button("Prepare application", icon=":material/auto_awesome:", key=f"kit_{k}",
-                        help="The AI on this Mac drafts CV points to stress, a why-me paragraph and "
-                             "likely interview topics, and adds them to your notes.")
+    """The "Prepare application" button, and where the kit drafted on Save is. Returns
+    the job (with its new notes once the kit is added) and the kit text to show, or None."""
+    state = application_kit.kit_state(keys, job["notes"])
+    clicked = False
+    with st.container(horizontal=True, vertical_alignment="center", gap="small", key=f"kitbar_{k}"):
+        if not state or state[0] != "drafting":  # never a second kit while one is drafted
+            clicked = st.button("Prepare application", icon=":material/auto_awesome:", key=f"kit_{k}",
+                                help="The AI on this Mac drafts CV points to stress, a why-me paragraph and "
+                                     "likely interview topics, and adds them to your notes.")
+        if not clicked:
+            kit_label(keys, state, compact=False)
     if not clicked:
-        return job, st.session_state.get(f"kit_text_{k}")
+        return job, st.session_state.get(f"kit_text_{k}") or _kit_not_in_box(job, k)
     with st.spinner("Drafting your application kit with the AI on this Mac. This can take a minute..."):
         try:
             text = application_kit.prepare(job, keys)
@@ -469,6 +533,19 @@ def _application_kit(job, k: str, keys: tuple):
     st.session_state.pop(f"pipe_{k}_notes", None)  # so the Notes box shows the kit too
     st.session_state[f"kit_text_{k}"] = text
     return job, text
+
+
+def _kit_not_in_box(job, k: str) -> str | None:
+    """A kit that landed in the notes while the job was open: the Notes box isn't
+    redrawn (you may be typing in it), so the kit is shown under the form instead."""
+    heading = f"## {application_kit.HEADING} · "
+    if f"pipe_{k}_notes" not in st.session_state:  # the box is drawn afresh: it shows the kit
+        return None
+    drawn = st.session_state.get(f"pipe_{k}_notes_base", "")
+    notes = _text(job, "notes")
+    if heading in drawn or heading not in notes:
+        return None
+    return notes[notes.rfind(heading):]
 
 
 def _text(job, field: str) -> str:
@@ -496,6 +573,8 @@ def pipeline_form(job, k: str, keys: tuple):
         follow = pd.to_datetime(job.get("follow_up_date"), errors="coerce")
         g.date_input("Follow up on", value=None if pd.isna(follow) else follow.date(),
                      key=f"{form_key}_follow_up_date")
+        if f"{form_key}_notes" not in st.session_state:  # what the box starts with (see _save_pipeline)
+            st.session_state[f"{form_key}_notes_base"] = _text(job, "notes")
         st.text_area("Notes", value=_text(job, "notes"), height=120, key=f"{form_key}_notes")
         st.form_submit_button("Save application", on_click=_save_pipeline, args=(keys, form_key))
 
