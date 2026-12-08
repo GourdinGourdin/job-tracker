@@ -147,12 +147,42 @@ def title_matches(title: str, keywords: list[str]) -> bool:
     return any(re.search(r"(?<![a-z0-9])" + re.escape(_plain(k)) + r"(?![a-z0-9])", plain) for k in keywords)
 
 
+# Big companies list thousands of jobs that have nothing to do with tech, AI or data
+# (insurance agents, shop staff, factory work). For them, only these titles go to scoring.
+CORPORATE_TITLES = [
+    "data", "digital", "numérique", "IA", "AI", "tech", "technology", "IT", "informatique", "stratégie",
+    "strategy", "strategic", "transformation", "innovation", "VIE", "V.I.E", "graduate", "trainee", "intern",
+    "internship", "analyst", "analytics", "business analyst", "product", "produit", "cyber", "cybersécurité",
+    "machine learning", "software", "développeur", "cloud", "automation", "automatisation", "solutions",
+    "chief of staff", "M&A", "corporate development", "venture",
+    # end-of-studies internships are the main target, and French titles vary a lot
+    "stage", "stagiaire", "GenAI", "agent", "agents", "agentique", "données", "stratégique", "stratégiques",
+    "projet", "project", "recherche", "research", "business development", "marketing intelligence",
+]
+BIGTECH_TITLES = CORPORATE_TITLES + [
+    "engineer", "engineering", "ingénieur", "architect", "scientist", "research", "consultant",
+    "customer success", "customer engineer", "program manager", "programme manager", "operations",
+    "deployment", "partner manager", "specialist",
+]
+TITLES_BY_CATEGORY = {"corporate": CORPORATE_TITLES, "bigtech": BIGTECH_TITLES}
+# ...unless the title is clearly site, warehouse or support work.
+BIG_COMPANY_NOT_TITLES = [
+    "technician", "technicien", "technicienne", "maintenance", "fulfillment", "fulfilment", "warehouse",
+    "night shift", "AMZL", "superviseur", "superviseuse", "supervisor", "area manager", "responsable de secteur",
+    "construction", "IT support", "data center", "datacenter", "shift", "shifts",
+]
+
+
 def filter_reason(title: str, location: str | None = None, description: str | None = None,
-                  posted_at=None, *, starred: bool = False) -> str | None:
+                  posted_at=None, *, starred: bool = False, category: str | None = None) -> str | None:
     """Return why a job is filtered out, or None to keep it.
-    `starred`: the company is starred, so its US jobs are kept too."""
+    `starred`: the company is starred, so its US jobs are kept too.
+    `category`: big companies (corporate, bigtech) only keep tech, AI or data titles."""
     if too_old(posted_at):
         return "posted over a month ago"
+    keywords = TITLES_BY_CATEGORY.get(category or "")
+    if keywords and (not title_matches(title, keywords) or title_matches(title, BIG_COMPANY_NOT_TITLES)):
+        return "not a tech, AI or data title (big company)"
     if WORK_STUDY.search(title):
         return "work-study contract"
     title_for_seniority = NOT_SENIOR_PHRASES.sub(" ", title)

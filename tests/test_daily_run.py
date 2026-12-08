@@ -406,3 +406,36 @@ def test_scoring_restarts_ollama_when_it_stops_midway(daily_run, monkeypatch):
         unscored = conn.execute("SELECT COUNT(*) FROM jobs WHERE fit_score IS NULL").fetchone()[0]
     assert unscored == 0
     assert len(restarts) >= 2  # once before scoring, once after it dropped
+
+
+BIG_CORPORATE = COMPANY.model_copy(update={"id": "bigco", "name": "BigCo", "category": "corporate"})
+BIG_TECH = COMPANY.model_copy(update={"id": "bigtech", "name": "BigTech", "category": "bigtech"})
+
+
+def test_big_companies_only_send_tech_ai_data_titles_to_scoring(daily_run):
+    """Big companies list thousands of unrelated jobs (insurance agents, sales reps,
+    factory work). Only titles that look tech, AI, data, strategy or product are scored;
+    the rest stay in the database with a reason. Startups keep every title."""
+    jobs = [posting("Conseiller Commercial Assurance"), posting("Data Scientist"),
+            posting("Chargé de Transformation Digitale"), posting("Stage - Stratégie"),
+            posting("Technicien de Maintenance"), posting("VIE - Finance Controller")]
+    result = daily_run(jobs, company=BIG_CORPORATE)
+    kept = {t for t in [j.title for j in jobs] if result.job(t)["filtered_reason"] is None}
+    assert kept == {"Data Scientist", "Chargé de Transformation Digitale", "Stage - Stratégie",
+                    "VIE - Finance Controller"}
+    assert "tech, AI or data" in result.job("Technicien de Maintenance")["filtered_reason"]
+    assert result.job("Conseiller Commercial Assurance")["fit_score"] is None  # never scored
+
+
+def test_big_tech_keeps_solutions_and_customer_roles(daily_run):
+    jobs = [posting("Solutions Engineer"), posting("Customer Success Manager"),
+            posting("Warehouse Associate"), posting("Account Executive"),
+            posting("Data Center Engineering Technician"), posting("Superviseur des Opérations, Night shift")]
+    result = daily_run(jobs, company=BIG_TECH)
+    kept = {j.title for j in jobs if result.job(j.title)["filtered_reason"] is None}
+    assert kept == {"Solutions Engineer", "Customer Success Manager"}
+
+
+def test_startups_keep_every_title(daily_run):
+    result = daily_run([posting("Account Executive")])
+    assert result.job("Account Executive")["filtered_reason"] is None

@@ -214,7 +214,7 @@ def run(log=print) -> dict:
                 if keywords:  # huge feeds: drop unrelated jobs before they reach the database
                     jobs = [job for job in jobs if title_matches(job.title, keywords)]
                 fetched = [(job, filter_reason(job.title, job.location, job.description, job.posted_at,
-                                                  starred=bool(company["starred"])))
+                                                  starred=bool(company["starred"]), category=company["category"]))
                            for job in jobs]
                 new, closed = db.save_fetched_jobs(company["id"], fetched)
                 db.record_fetch_result(company["id"], ok=True)
