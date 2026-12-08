@@ -27,6 +27,7 @@ from ui_jobs import render_jobs_tab
 from ui_pipeline import render_pipeline_tab
 from ui_split import split_view
 from ui_status import last_update_html
+from ui_weekly import render_weekly_card
 
 st.set_page_config(page_title="Job Tracker", page_icon="🎯", layout="wide")
 db.init_db()
@@ -66,6 +67,7 @@ with st.container(horizontal=True, vertical_alignment="bottom", gap="small", key
         unsafe_allow_html=True,
     )
     to_check_button(db.companies_dataframe())
+render_weekly_card(all_jobs)
 
 # on_change="rerun" makes tabs lazy: only the open tab runs (faster).
 tab_triage, tab_pipeline, tab_explore, tab_settings = st.tabs(

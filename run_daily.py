@@ -14,13 +14,14 @@ Steps:
   4. save: new jobs are added, missing jobs are eventually marked closed
   5. AI scoring of new jobs (scoring.py)
   6. a Mac notification if strong new jobs arrived (score 75 or more)
+  7. on Sundays, the weekly review notification (weekly_review.py)
 """
 
 import argparse
 import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import yaml
@@ -90,6 +91,41 @@ def notify_strong_new_jobs(run_started_at: str, log=print) -> None:
         log(f"Notification: {count} ({top}).")
     except Exception as error:
         log(f"Notification FAILED: {error}")
+
+
+def today() -> date:
+    """Your Mac's date. Tests replace this to pretend it is Sunday."""
+    return date.today()
+
+
+def weekly_review_due() -> bool:
+    """Once per week: on Sunday, or, if the Mac was off all Sunday, at the first
+    run after it (that week). A new install doesn't send one mid-week."""
+    day = today()
+    sunday = db.last_sunday(day)
+    if db.weekly_review_sent(sunday):
+        return False
+    if day == sunday:
+        return True
+    yesterday = day - timedelta(days=1)
+    # Missed Sunday: the tool was in use before Sunday, and nothing ran from Sunday until today.
+    return db.ran_before(sunday) and not db.ran_between(sunday, yesterday)
+
+
+def notify_weekly_review(log=print) -> None:
+    """The weekly review notification: counts of what needs attention (see weekly_review.py)."""
+    if not weekly_review_due():
+        return
+    import weekly_review  # loads the dashboard helpers: only when needed
+
+    try:  # a review problem must not fail the update
+        text = weekly_review.summary(weekly_review.build())
+        if text:
+            notify("Job Tracker · weekly review", f"{text}. Open {DASHBOARD_URL}")
+        db.record_weekly_review(db.last_sunday(today()))
+        log(f"Weekly review: {text or 'nothing needs attention'}.")
+    except Exception as error:
+        log(f"Weekly review FAILED: {error}")
 
 
 def run(log=print) -> dict:
@@ -168,6 +204,7 @@ def run(log=print) -> dict:
     db.finish_run(run_id, stats, lines, failed_companies=[c["name"] for c in failed])
     db.add_scoring_stats(run_id, scored["scored"], scored["tokens"])
     notify_strong_new_jobs(run_started_at, log=log)
+    notify_weekly_review(log=log)
     return stats
 
 

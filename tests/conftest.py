@@ -6,7 +6,7 @@ Usage in a test:
     result.job("AI Deployment Strategist")["filtered_reason"]
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
@@ -62,6 +62,8 @@ def tracker(tmp_path, monkeypatch):
     monkeypatch.setattr(scoring, "free_model_memory", lambda: None)
     monkeypatch.setattr(run_daily, "notify", lambda title, message: None)  # never a real notification
     monkeypatch.setattr(run_daily, "start_ollama", lambda: None)
+    # A Wednesday, so the Sunday weekly review stays out of tests that don't ask for it.
+    monkeypatch.setattr(run_daily, "today", lambda: date(2026, 12, 9))
     return tmp_path
 
 
