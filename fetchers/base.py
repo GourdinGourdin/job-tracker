@@ -3,6 +3,7 @@
 import html
 import json
 import re
+import threading
 import time
 from datetime import datetime, timezone
 from html.parser import HTMLParser
@@ -16,18 +17,37 @@ USER_AGENT = "job-tracker/0.1 (personal job search tool)"
 _client = httpx.Client(timeout=30, headers={"User-Agent": USER_AGENT}, follow_redirects=True)
 
 
-# Some sites (Microsoft) answer "429 Too Many Requests" when asked too fast.
+# Some sites (Microsoft, Workable) answer "429 Too Many Requests" when asked too fast.
 # We then wait and ask again, up to len(RATE_LIMIT_WAITS) more times (seconds).
 RATE_LIMIT_WAITS = [10, 30, 60]
 
+# Many companies are read at the same time, but each site gets at most this many
+# requests at once (several companies can share one site, e.g. Greenhouse).
+SITE_LIMIT = 4
+SITE_LIMITS = {
+    "apply.workable.com": 1,  # answers 429 as soon as a second board is asked
+}
+_site_slots: dict[str, threading.Semaphore] = {}
+_site_slots_lock = threading.Lock()
+
+
+def _slots(url: str) -> threading.Semaphore:
+    host = httpx.URL(url).host
+    with _site_slots_lock:
+        if host not in _site_slots:
+            _site_slots[host] = threading.Semaphore(SITE_LIMITS.get(host, SITE_LIMIT))
+        return _site_slots[host]
+
 
 def _request(method: str, url: str, **kwargs) -> httpx.Response:
-    response = _client.request(method, url, **kwargs)
-    for wait in RATE_LIMIT_WAITS:
-        if response.status_code != 429:
-            break
-        time.sleep(wait)
+    # The slot is kept while waiting after a 429: the site is asked less until it recovers.
+    with _slots(url):
         response = _client.request(method, url, **kwargs)
+        for wait in RATE_LIMIT_WAITS:
+            if response.status_code != 429:
+                break
+            time.sleep(wait)
+            response = _client.request(method, url, **kwargs)
     response.raise_for_status()
     return response
 

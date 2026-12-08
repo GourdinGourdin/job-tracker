@@ -6,8 +6,10 @@ it fixed."""
 
 import gzip
 import sqlite3
-from datetime import datetime, timedelta, timezone
+import threading
+from datetime import date, datetime, timedelta, timezone
 
+import httpx
 import pytest
 
 import db
@@ -230,6 +232,72 @@ def test_a_company_that_keeps_failing_keeps_its_jobs_open(daily_run):
     assert result.job("Solutions Engineer")["closed"] == 0
 
 
+def test_a_failed_site_is_retried_without_waiting_for_the_slowest_one(daily_run):
+    """Microsoft takes minutes to read. A site that failed used to wait for the
+    slowest site to finish before its retry; now each site retries on its own."""
+    quick_retried = threading.Event()
+    asked = []
+
+    def feed(ats_id):
+        asked.append(ats_id)
+        if ats_id == "quick":
+            if asked.count("quick") == 1:
+                raise ConnectionResetError("Connection reset by peer")
+            quick_retried.set()
+            return [posting("Strategy Intern")]
+        if not quick_retried.wait(timeout=5):  # the slow site is still loading meanwhile
+            raise TimeoutError("the quick site was not retried while this one was loading")
+        return [posting("Solutions Engineer")]
+
+    slow = COMPANY.model_copy(update={"id": "slow", "name": "Slow Co", "ats_id": "slow"})
+    quick = COMPANY.model_copy(update={"id": "quick", "name": "Quick Co", "ats_id": "quick"})
+    result = daily_run([], feed=feed, companies=[slow, quick])
+
+    assert result.stats["companies_ok"] == 2
+    assert asked.count("slow") == 1
+
+
+def test_the_update_waits_for_the_network_then_reads_every_site_at_once(daily_run, monkeypatch):
+    """At 07:30 the Mac is often just waking up: no network for a few minutes. Every
+    site used to fail and wait for its 30 s, 2, 5 and 10-minute retries, even once the
+    network was back. Now the update waits for the network, then starts."""
+    checks = []
+    monkeypatch.setattr(run_daily, "network_up", lambda: checks.append(1) or len(checks) >= 3)
+    monkeypatch.setattr(run_daily, "NETWORK_CHECK_SECONDS", 0)
+    asked = []
+
+    def feed(ats_id):
+        asked.append(ats_id)
+        if len(checks) < 3:
+            raise OSError("[Errno 8] nodename nor servname provided, or not known")
+        return [posting("Strategy Intern")]
+
+    result = daily_run([], feed=feed)
+    assert result.stats["companies_ok"] == 1
+    assert asked == ["acme"]  # read once, when the network was back
+
+
+def test_without_network_the_update_still_tries_every_site_in_the_end(daily_run, monkeypatch):
+    monkeypatch.setattr(run_daily, "network_up", lambda: False)
+    monkeypatch.setattr(run_daily, "NETWORK_CHECK_SECONDS", 0)
+    monkeypatch.setattr(run_daily, "NETWORK_WAIT_MINUTES", 0)
+    result = daily_run([posting("Strategy Intern")])  # this fake site answers anyway
+    assert result.stats["companies_ok"] == 1
+
+
+def test_only_the_last_try_counts_as_a_failure(daily_run, monkeypatch):
+    monkeypatch.setattr(run_daily, "RETRY_WAITS", [0, 0, 0])
+
+    def broken_feed(ats_id):
+        raise TimeoutError("The read operation timed out")
+
+    result = daily_run([], feed=broken_feed)
+    assert result.stats["companies_failed"] == 1
+    health = db.company_health().set_index("id")
+    assert health.loc[COMPANY.id, "fail_streak"] == 1
+    assert db.last_finished_run()["failed_companies"] == ["Acme AI"]
+
+
 def test_each_run_makes_a_readable_backup_and_keeps_14(daily_run, tracker):
     backups = tracker / "backups"
     backups.mkdir()
@@ -250,18 +318,41 @@ def test_each_run_makes_a_readable_backup_and_keeps_14(daily_run, tracker):
 
 # ------------------------------------------------- notification (issue #8)
 
-def test_a_strong_new_job_shows_a_notification_naming_the_company(daily_run):
+def test_a_job_scored_80_shows_a_shortlist_notification_with_title_company_and_score(daily_run):
     result = daily_run([posting("AI Deployment Strategist")])  # scores 80
-    assert len(result.notifications) == 1
-    title, message = result.notifications[0]
-    assert title == "Job Tracker"
-    assert message.startswith("1 strong new job (75+): Acme AI.")
+    assert result.notifications == [(
+        "Shortlist: 1 new job scored 80+",
+        "AI Deployment Strategist · Acme AI · 80\nOpen http://localhost:8501",
+    )]
 
 
-def test_no_notification_without_a_strong_new_job(daily_run):
+def test_the_notification_lists_the_3_best_new_jobs(daily_run):
     result = daily_run(
-        [posting("Decent Fit Role"), posting("People Partner"), posting("Senior Solutions Engineer")],
+        [posting("Strategy Intern"), posting("AI Deployment Strategist"), posting("Solutions Engineer"),
+         posting("Product Analyst"), posting("Business Analyst")],
         answers={
+            "Strategy Intern": model_answer(role_match=8, level_match=8, profile_match=8),           # 80
+            "AI Deployment Strategist": model_answer(role_match=9, level_match=9, profile_match=9),  # 90
+            "Solutions Engineer": model_answer(role_match=9, level_match=8, profile_match=9),        # 87
+            "Product Analyst": model_answer(role_match=8, level_match=9, profile_match=8),           # 83
+            "Business Analyst": model_answer(role_match=8, level_match=7, profile_match=8),          # 77
+        },
+    )
+    assert result.notifications == [(
+        "Shortlist: 4 new jobs scored 80+",
+        "AI Deployment Strategist · Acme AI · 90\n"
+        "Solutions Engineer · Acme AI · 87\n"
+        "Product Analyst · Acme AI · 83\n"
+        "Open http://localhost:8501",
+    )]
+
+
+def test_no_notification_without_a_new_job_scored_80_plus(daily_run):
+    result = daily_run(
+        [posting("Good Fit Role"), posting("Decent Fit Role"), posting("People Partner"),
+         posting("Senior Solutions Engineer")],
+        answers={
+            "Good Fit Role": model_answer(role_match=8, level_match=7, profile_match=8),    # 77: under 80
             "Decent Fit Role": model_answer(role_match=6, level_match=7, profile_match=5),  # 62
             "People Partner": model_answer(is_tech_ai_data_role=False),                     # strong but hidden
         },                                                                                  # Senior: cut by the rules
@@ -274,6 +365,64 @@ def test_a_job_already_notified_is_not_notified_again(daily_run):
     with db.connect() as conn:  # the next run is a day later (timestamps count whole seconds)
         conn.execute("UPDATE jobs SET scored_at = '2000-01-01T00:00:00+00:00'")
     assert daily_run([posting("AI Deployment Strategist")]).notifications == []
+
+
+# ---------------------------------------------------- deadline reminders
+
+def deadline_reminders(result):
+    return [(title, message) for title, message in result.notifications if "deadline" in title]
+
+
+def save_jobs_with_deadlines(daily_run, deadlines, status="saved"):
+    """First run: the model finds these deadlines. Then you save the jobs."""
+    postings = [posting(title) for title in deadlines]
+    answers = {title: model_answer(apply_by=day) for title, day in deadlines.items()}
+    first = daily_run(postings, answers)
+    for title in deadlines:
+        db.set_status(first.job(title)["key"], status)
+    return postings, answers
+
+
+def test_a_saved_job_gets_one_reminder_3_days_before_its_deadline(daily_run):
+    # Today is Wednesday 9 December 2026 in tests.
+    postings, answers = save_jobs_with_deadlines(daily_run, {"Graduate Programme - Strategy": "2026-12-12"})
+
+    assert deadline_reminders(daily_run(postings, answers)) == [(
+        "Shortlist: deadline in 3 days",
+        "Graduate Programme - Strategy · Acme AI · apply by Sat 12 Dec\nOpen http://localhost:8501",
+    )]
+    assert deadline_reminders(daily_run(postings, answers)) == []  # never twice
+
+
+def test_no_reminder_before_the_last_3_days_after_the_deadline_or_once_applied(daily_run, monkeypatch):
+    postings, answers = save_jobs_with_deadlines(
+        daily_run, {"In Four Days": "2026-12-13", "Deadline Passed": "2026-12-08"})
+    applied = posting("Already Applied")
+    unsaved = posting("Not Saved")
+    first = daily_run(postings + [applied, unsaved],
+                      {**answers, applied.title: model_answer(apply_by="2026-12-10"),
+                       unsaved.title: model_answer(apply_by="2026-12-10")})
+    db.set_status(first.job("Already Applied")["key"], "applied")
+    assert deadline_reminders(daily_run(postings, answers)) == []
+
+    # The Mac was off on Thursday, 3 days before: the reminder comes on Friday.
+    monkeypatch.setattr(run_daily, "today", lambda: date(2026, 12, 11))
+    assert deadline_reminders(daily_run(postings, answers)) == [(
+        "Shortlist: deadline in 2 days",
+        "In Four Days · Acme AI · apply by Sun 13 Dec\nOpen http://localhost:8501",
+    )]
+
+
+def test_deadlines_due_together_share_one_reminder_soonest_first(daily_run):
+    postings, answers = save_jobs_with_deadlines(
+        daily_run, {"Strategy Intern": "2026-12-12", "Graduate Programme - Strategy": "2026-12-09"})
+
+    assert deadline_reminders(daily_run(postings, answers)) == [(
+        "Shortlist: 2 deadlines in the next 3 days",
+        "Graduate Programme - Strategy · Acme AI · apply by Wed 9 Dec\n"
+        "Strategy Intern · Acme AI · apply by Sat 12 Dec\n"
+        "Open http://localhost:8501",
+    )]
 
 
 # ---------------------------------------------- catch-up after sleep (issue #9)
@@ -381,6 +530,52 @@ def test_each_run_keeps_a_daily_log_and_deletes_daily_logs_over_30_days_old(dail
     assert all(path.exists() for path in others)  # only dated daily logs are ever deleted
     todays = (logs / f"daily-{today:%Y-%m-%d}.log").read_text()
     assert "Fetch done" in todays
+
+
+# ------------------------------------------------------ scoring errors
+
+def page_gone(job):
+    request = httpx.Request("GET", job["url"])
+    raise httpx.HTTPStatusError("Client error '404 Not Found'", request=request,
+                                response=httpx.Response(404, request=request))
+
+
+def test_a_job_whose_page_is_gone_is_closed_and_never_tried_again(daily_run, monkeypatch):
+    """Sites like Vinci list a job, then its page answers 404 when scoring downloads
+    the description. It used to fail again at every run."""
+    tried = []
+
+    def description(job):
+        tried.append(job["title"])
+        return page_gone(job) if job["title"].startswith("Gone") else "Join our team."
+
+    monkeypatch.setattr(scoring, "DESCRIPTIONS", {COMPANY.ats: description})
+    # Newest posting first: the five gone pages are tried before the good job.
+    jobs = [posting("Strategy Intern", description="")] + [posting(f"Gone Role {n}", description="") for n in range(5)]
+    result = daily_run(jobs)
+
+    assert result.job("Gone Role 0")["closed"] == 1
+    assert result.job("Gone Role 0")["fit_score"] is None
+    assert result.job("Strategy Intern")["fit_score"] is not None  # 5 gone pages don't stop scoring
+    daily_run(jobs)  # the feed still lists them
+    assert tried.count("Gone Role 0") == 1
+
+
+def test_a_network_error_while_scoring_is_tried_again_next_run(daily_run, monkeypatch):
+    tried = []
+
+    def description(job):
+        tried.append(job["title"])
+        if len(tried) == 1:
+            raise httpx.ConnectError("[Errno 8] nodename nor servname provided, or not known")
+        return "Join our team."
+
+    monkeypatch.setattr(scoring, "DESCRIPTIONS", {COMPANY.ats: description})
+    first = daily_run([posting("Strategy Intern", description="")])
+    assert first.job("Strategy Intern")["fit_score"] is None
+    assert first.job("Strategy Intern")["closed"] == 0
+    second = daily_run([posting("Strategy Intern", description="")])
+    assert second.job("Strategy Intern")["fit_score"] is not None
 
 
 def test_scoring_restarts_ollama_when_it_stops_midway(daily_run, monkeypatch):

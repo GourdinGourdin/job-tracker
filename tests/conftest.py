@@ -63,6 +63,7 @@ def tracker(tmp_path, monkeypatch):
     monkeypatch.setattr(scoring, "free_model_memory", lambda: None)
     monkeypatch.setattr(run_daily, "notify", lambda title, message: None)  # never a real notification
     monkeypatch.setattr(run_daily, "start_ollama", lambda: None)
+    monkeypatch.setattr(run_daily, "network_up", lambda: True)  # never checks the real network
     monkeypatch.setattr(scoring, "ensure_ollama_running", lambda: True)  # never starts the real Ollama
     # A Wednesday, so the Sunday weekly review stays out of tests that don't ask for it.
     monkeypatch.setattr(run_daily, "today", lambda: date(2026, 12, 9))
@@ -73,12 +74,14 @@ def tracker(tmp_path, monkeypatch):
 def daily_run(tracker, monkeypatch):
     """Run the daily update with these postings. `answers` maps a title to the
     fake model's answer for it (default: a good-fit answer). `company` and
-    `feed` let a test run a real fetcher (see tests/test_fetchers.py)."""
+    `feed` let a test run a real fetcher (see tests/test_fetchers.py);
+    `companies` runs several companies, all read with `feed`."""
 
-    def run(postings, answers=None, feed=None, company=COMPANY):
+    def run(postings, answers=None, feed=None, company=COMPANY, companies=None):
         answers = answers or {}
-        monkeypatch.setattr(run_daily, "load_seed_companies", lambda: [company])
-        monkeypatch.setattr(run_daily, "FETCHERS", {company.ats: feed or (lambda ats_id: postings)})
+        companies = companies or [company]
+        monkeypatch.setattr(run_daily, "load_seed_companies", lambda: companies)
+        monkeypatch.setattr(run_daily, "FETCHERS", {c.ats: feed or (lambda ats_id: postings) for c in companies})
 
         def fake_model(system, user, model=None):
             title = next(line[len("Title: "):] for line in user.splitlines() if line.startswith("Title: "))

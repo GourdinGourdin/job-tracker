@@ -104,6 +104,14 @@ CREATE TABLE IF NOT EXISTS tasks (
     total       INTEGER
 );
 
+-- Reminders already shown, so each is shown once per job (kind: 'deadline').
+CREATE TABLE IF NOT EXISTS reminders_sent (
+    job_key TEXT NOT NULL,
+    kind    TEXT NOT NULL,
+    sent_at TEXT NOT NULL,
+    PRIMARY KEY (job_key, kind)
+);
+
 -- Your dashboard choices that must survive a restart (theme, Explore presets...).
 -- The value is JSON.
 CREATE TABLE IF NOT EXISTS settings (
@@ -169,6 +177,7 @@ EXTRA_COLUMNS = {
         "contact_how": "TEXT",       # how you know them, e.g. "HEC alumni, met at forum"
         "follow_up_date": "TEXT",    # YYYY-MM-DD: when to follow up with them
         "snoozed_until": "TEXT",     # UTC time a job put off with "Later" comes back to Triage
+        "page_gone": "TEXT",         # the job page's address when it answered 404: not scored again
     },
     "companies": {
         "domain": "TEXT",            # e.g. mistral.ai, used for the logo
@@ -521,6 +530,7 @@ def jobs_to_score() -> list[sqlite3.Row]:
             FROM jobs j JOIN companies c ON c.id = j.company_id
             WHERE c.active = 1 AND j.closed = 0 AND j.filtered_reason IS NULL
               AND j.fit_score IS NULL AND j.status != 'dismissed'
+              AND (j.page_gone IS NULL OR j.page_gone != j.url)
             """
         ).fetchall()
 
@@ -576,6 +586,13 @@ def save_description(key: str, description: str) -> None:
             "UPDATE jobs SET description = ?, description_hash = ? WHERE key = ?",
             (description, _hash(description), key),
         )
+
+
+def mark_page_gone(key: str, url: str) -> None:
+    """The job's page answered 404: the posting is gone. Close it, and never try to
+    score it again while the feed gives the same address."""
+    with connect() as conn:
+        conn.execute("UPDATE jobs SET page_gone = ?, closed = 1 WHERE key = ?", (url, key))
 
 
 def save_score(key: str, score: dict, hidden_reason: str | None, model: str,
@@ -857,3 +874,28 @@ def set_filtered_reason(key: str, reason: str | None) -> None:
     """Mark a job as removed by a rule (or put it back with None)."""
     with connect() as conn:
         conn.execute("UPDATE jobs SET filtered_reason = ? WHERE key = ?", (reason, key))
+
+
+# -------------------------------------------------------- deadline reminders
+
+def deadlines_to_remind(today: date, days: int) -> list[sqlite3.Row]:
+    """Jobs you saved (not applied to yet), still open, whose application deadline
+    (apply_by) is between `today` and `days` days later, and not reminded yet.
+    Soonest deadline first."""
+    with connect() as conn:
+        return conn.execute(
+            """
+            SELECT j.key, j.title, j.apply_by, c.name AS company
+            FROM jobs j JOIN companies c ON c.id = j.company_id
+            WHERE j.status = 'saved' AND j.closed = 0 AND j.apply_by BETWEEN ? AND ?
+              AND NOT EXISTS (SELECT 1 FROM reminders_sent r WHERE r.job_key = j.key AND r.kind = 'deadline')
+            ORDER BY j.apply_by, j.title
+            """,
+            (today.isoformat(), (today + timedelta(days=days)).isoformat()),
+        ).fetchall()
+
+
+def record_reminders(keys: Iterable[str], kind: str) -> None:
+    with connect() as conn:
+        conn.executemany("INSERT OR IGNORE INTO reminders_sent (job_key, kind, sent_at) VALUES (?, ?, ?)",
+                         [(key, kind, now()) for key in keys])

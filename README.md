@@ -11,10 +11,15 @@ Open a terminal in this folder (`job-tracker`), then:
    `com.jobtracker.daily`, log in `logs/daily.log`). If the Mac slept through it, a second
    LaunchAgent (`com.jobtracker.catchup`) checks every hour and runs the update if the last
    good one is over 20 hours old. Both agent files are in `launchd/`.
-   When new jobs that passed every rule score 75 or more, a Mac notification names the top companies.
+   If the Mac is just waking up, the update first waits (up to 20 minutes) for the network.
+   Fetching takes about 2 minutes, then scoring runs for up to 25 minutes: the 07:30 update is
+   done by about 08:00 (the rest of a big backlog is scored at the next runs, newest postings first).
+   When new jobs that passed every rule score 80 or more, a "Shortlist" Mac notification lists the
+   best 3 (title · company · score). A job you saved (not applied to yet) gets one reminder when its
+   application deadline is 3 days away or less.
    Each run first saves a compressed copy of the database in `backups/` (the 14 newest are kept).
    To restore one: stop the dashboard, then `gunzip -c backups/tracker-YYYY-MM-DD.db.gz > tracker.db`.
-   Run it now by hand with `launchctl kickstart gui/$(id -u)/com.jobtracker.daily`, or fetch directly (about 1 minute):
+   Run it now by hand with `launchctl kickstart gui/$(id -u)/com.jobtracker.daily`, or fetch directly (about 2 minutes, then scoring):
 
    ```bash
    uv run python run_daily.py

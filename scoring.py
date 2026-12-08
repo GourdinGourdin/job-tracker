@@ -425,10 +425,19 @@ def jobs_in_priority_order(rescore: bool = False) -> list[dict]:
     return [dict(j) for j in jobs]
 
 
+class PageGone(Exception):
+    """The job's page answered "404 Not Found" or "410 Gone": the posting was taken down."""
+
+
 def ensure_description(job: dict) -> None:
     """Some lists (Workable, Workday, Microsoft) have no description: download it once and keep it."""
     if not job["description"] and job["ats"] in DESCRIPTIONS:
-        job["description"] = DESCRIPTIONS[job["ats"]](job)
+        try:
+            job["description"] = DESCRIPTIONS[job["ats"]](job)
+        except httpx.HTTPStatusError as error:
+            if error.response.status_code in (404, 410):
+                raise PageGone(f"the job page no longer exists ({error.response.status_code})") from error
+            raise
         db.save_description(job["key"], job["description"])
 
 
@@ -436,7 +445,7 @@ def score_pending(max_jobs: int | None = None, max_minutes: float | None = None,
                   rescore: bool = False) -> dict:
     """Score jobs that have no score yet, most promising first. Returns stats.
     With `rescore`, score the visible jobs again instead (safe to stop midway)."""
-    stats = {"scored": 0, "hidden": 0, "errors": 0, "tokens": 0, "stopped_early": False}
+    stats = {"scored": 0, "hidden": 0, "errors": 0, "gone": 0, "tokens": 0, "stopped_early": False}
     system = system_prompt()
     profile = profile_hash()
     jobs = jobs_in_priority_order(rescore)
@@ -477,7 +486,13 @@ def score_pending(max_jobs: int | None = None, max_minutes: float | None = None,
             log(f"Stopped: {error}")
             stats["stopped_early"] = True
             break
-        except Exception as error:
+        except PageGone as error:  # close it and don't try again
+            db.mark_page_gone(job["key"], job["url"])
+            stats["gone"] += 1
+            errors_in_a_row = 0
+            log(f"gone    {job['company']} · {job['title']}: {error} (closed)")
+            continue
+        except Exception as error:  # network down, site busy...: tried again next run
             stats["errors"] += 1
             errors_in_a_row += 1
             log(f"error   {job['company']} · {job['title']}: {error}")
@@ -498,7 +513,8 @@ def score_pending(max_jobs: int | None = None, max_minutes: float | None = None,
             f"{job['company']} · {job['title']}" + (f"  [hidden: {hidden}]" if hidden else ""))
 
     log(f"Scored {stats['scored']} jobs ({stats['hidden']} hidden by the rules), "
-        f"{stats['errors']} errors, {stats['tokens']:,} tokens.")
+        + (f"{stats['gone']} pages gone (closed), " if stats["gone"] else "")
+        + f"{stats['errors']} errors, {stats['tokens']:,} tokens.")
     free_model_memory()
     return stats
 
