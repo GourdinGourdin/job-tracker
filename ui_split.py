@@ -145,6 +145,38 @@ def _job_list(view: pd.DataFrame, prefix: str, idx: int):
                       on_click=_go, args=(prefix, keys.iloc[target]))
 
 
+# ↑ / ↓ move through the list (the user asked for this on 2026-12-08). The listener
+# is added once to the page; it does nothing while you type in a field, and only
+# acts on the list that is on screen (Triage or Explore).
+ARROW_KEYS_JS = """<script>(() => {
+    const doc = window.parent.document;
+    if (doc.__jobTrackerArrows) return;
+    doc.__jobTrackerArrows = true;
+    doc.addEventListener('keydown', (event) => {
+        if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        const target = event.target;
+        if (target.closest && target.closest('input, textarea, select, [contenteditable="true"], [role="listbox"], [role="slider"]')) return;
+        const list = [...doc.querySelectorAll('[class*="st-key-list_"]')].find(el => el.offsetParent !== null);
+        if (!list) return;
+        const prefix = [...list.classList].find(c => c.startsWith('st-key-list_')).slice('st-key-list_'.length);
+        const rows = [...list.querySelectorAll('[class*="st-key-row_"]')];
+        const current = rows.findIndex(row => row.querySelector('.jrow.sel'));
+        const down = event.key === 'ArrowDown';
+        const next = rows[current + (down ? 1 : -1)];
+        const button = next ? next.querySelector('button')
+                            : doc.querySelector(`.st-key-${down ? 'pgnext' : 'pgprev'}_${prefix} button:not([disabled])`);
+        if (!button) return;
+        event.preventDefault();  // don't also scroll the page
+        button.click();
+    });
+})();</script>"""
+
+
+def _arrow_keys() -> None:
+    st.html(ARROW_KEYS_JS, unsafe_allow_javascript=True)
+
+
 # ------------------------------------------------------------- detail pane
 
 def _chips(job) -> list[str]:
@@ -405,6 +437,8 @@ def split_view(view: pd.DataFrame, prefix: str, auto_advance: bool) -> None:
     with right:
         with st.container(height=PANE_HEIGHT, key=f"pane_{prefix}", border=True):
             detail_pane(view.iloc[idx], prefix, next_key)
+
+    _arrow_keys()
 
     # Keep the selected row visible in the list and show the new job's top.
     # (The job key in the comment makes the script run again for each job.)
