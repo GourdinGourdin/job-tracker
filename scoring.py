@@ -177,7 +177,7 @@ Rate three parts of the fit, each from 0 to 10. Use the whole scale, including 1
 - profile_match: how well the candidate's CV (studies, past internships, skills, languages) matches what the posting asks.
   10 = the CV ticks nearly every requirement. 5 = half. 0 = needs skills the candidate clearly lacks (e.g. a PhD, years of production coding).
 - matches: 2 or 3 short reasons it fits, 1 to 4 words each (e.g. "AI deployment", "Client-facing", "Strategy work").
-- concerns: 0 to 2 short concerns, 1 to 4 words each (e.g. "2 yrs asked", "Heavy coding", "German needed"). Empty list if none.
+- concerns: 0 to 2 short concerns, 1 to 4 words each (e.g. "2 yrs asked", "Heavy coding", "German needed"). Empty list if none Only list what the candidate lacks: never a requirement they already meet (e.g. a language they speak).
   Only state facts found in the posting: never call a job an internship, graduate programme or VIE unless the posting says so.
 - reason: one short sentence, in English, starting with the main reason.
 - role_family: customer_facing_tech (solutions, deployment, pre-sales, technical account management), strategy_ops (BizOps, chief of staff, founder's associate, GTM/revenue ops, programs), finance_investing (corp dev, FP&A, VC/PE), product_ai_build (product manager, AI/data engineer, data analyst, AI consultant), or other.
