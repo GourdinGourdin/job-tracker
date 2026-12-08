@@ -76,7 +76,7 @@ companies:
   - {id: stripe, name: Stripe, category: scaleup, ats: greenhouse, ats_id: stripe, careers_url: "https://stripe.com/jobs", domain: stripe.com}
   - {id: wiz, name: Wiz, category: scaleup, ats: greenhouse, ats_id: wizinc, careers_url: "https://www.wiz.io/careers", domain: wiz.io}
   - {id: cursor, name: Cursor (Anysphere), category: scaleup, ats: manual, careers_url: "https://cursor.com/careers", domain: cursor.com}
-  - {id: revolut, name: Revolut, category: scaleup, ats: revolut, ats_id: revolut.com, careers_url: "https://www.revolut.com/careers/", domain: revolut.com}
+  - {id: revolut, name: Revolut, category: bigtech, ats: revolut, ats_id: revolut.com, careers_url: "https://www.revolut.com/careers/", domain: revolut.com}
 
   # ------------------------------------------------------------------ Big tech
   - {id: palantir, name: Palantir, category: bigtech, ats: lever, ats_id: palantir, careers_url: "https://www.palantir.com/careers/", domain: palantir.com}

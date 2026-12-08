@@ -197,19 +197,17 @@ def title_matches(title: str, keywords: list[str]) -> bool:
 # Big companies list thousands of jobs that have nothing to do with tech, AI or data
 # (insurance agents, shop staff, factory work). For them, only these titles go to scoring.
 CORPORATE_TITLES = [
-    "data", "digital", "numérique", "IA", "AI", "tech", "technology", "IT", "informatique", "stratégie",
-    "strategy", "strategic", "transformation", "innovation", "VIE", "V.I.E", "graduate", "trainee", "intern",
-    "internship", "analyst", "analytics", "business analyst", "product", "produit", "cyber", "cybersécurité",
-    "machine learning", "software", "développeur", "cloud", "automation", "automatisation", "solutions",
-    "chief of staff", "M&A", "corporate development", "venture",
-    # end-of-studies internships are the main target, and French titles vary a lot
-    "stage", "stagiaire", "GenAI", "agent", "agents", "agentique", "données", "stratégique", "stratégiques",
-    "projet", "project", "recherche", "research", "business development", "marketing intelligence",
+    "data", "digital", "numérique", "IA", "AI", "GenAI", "tech", "technology", "IT", "informatique",
+    "stratégie", "stratégique", "stratégiques", "strategy", "strategic", "transformation", "innovation",
+    "analyst", "analytics", "business analyst", "product", "produit", "cyber", "cybersécurité",
+    "machine learning", "software", "cloud", "automation", "automatisation", "solutions", "agent", "agents",
+    "agentique", "données", "chief of staff", "M&A", "corporate development", "venture", "business development",
+    "marketing intelligence",
 ]
+# (Being an internship, VIE or junior role is checked separately: a bare "Stage" title is not enough.)
 BIGTECH_TITLES = CORPORATE_TITLES + [
-    "engineer", "engineering", "ingénieur", "architect", "scientist", "research", "consultant",
-    "customer success", "customer engineer", "program manager", "programme manager", "operations",
-    "deployment", "partner manager", "specialist",
+    "consultant", "customer success", "customer engineer", "program manager", "programme manager",
+    "operations", "deployment", "partner manager", "specialist", "product owner", "designer",
 ]
 TITLES_BY_CATEGORY = {"corporate": CORPORATE_TITLES, "bigtech": BIGTECH_TITLES}
 # ...unless the title is clearly site, warehouse or support work.

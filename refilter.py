@@ -17,7 +17,7 @@ def refilter() -> dict:
         rows = conn.execute(
             """
             SELECT j.key, j.title, j.location, j.description, j.posted_at, j.status, j.filtered_reason,
-                   c.starred, c.category
+                   c.starred, c.category, c.active
             FROM jobs j LEFT JOIN companies c ON c.id = j.company_id
             WHERE j.closed = 0
             """
@@ -25,6 +25,8 @@ def refilter() -> dict:
         for row in rows:
             reason = filter_reason(row["title"], row["location"], row["description"], row["posted_at"],
                                    starred=bool(row["starred"]), category=row["category"])
+            if row["active"] == 0:
+                reason = "company not followed"
             if row["status"] != "new":
                 reason = None  # your pipeline always wins
             if reason != row["filtered_reason"]:

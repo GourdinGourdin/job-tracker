@@ -421,8 +421,7 @@ def test_big_companies_only_send_tech_ai_data_titles_to_scoring(daily_run):
             posting("Technicien de Maintenance"), posting("VIE - Finance Controller")]
     result = daily_run(jobs, company=BIG_CORPORATE)
     kept = {t for t in [j.title for j in jobs] if result.job(t)["filtered_reason"] is None}
-    assert kept == {"Data Analyst Intern", "Stage - Transformation Digitale", "Stage - Stratégie",
-                    "VIE - Finance Controller"}
+    assert kept == {"Data Analyst Intern", "Stage - Transformation Digitale", "Stage - Stratégie"}
     assert "tech, AI or data" in result.job("Technicien de Maintenance")["filtered_reason"]
     assert result.job("Conseiller Commercial Assurance")["fit_score"] is None  # never scored
 
@@ -487,3 +486,19 @@ def test_experience_is_checked_when_the_description_arrives_just_before_scoring(
     job = result.job("Growth Associate")
     assert job["filtered_reason"] == "asks for 5+ years of experience"
     assert job["fit_score"] is None
+
+
+def test_big_company_internships_need_a_tech_ai_data_or_strategy_topic(daily_run):
+    jobs = [posting("Stage - Chargé de communication"), posting("Stagiaire - Achats"),
+            posting("Stage - Stratégie IA"), posting("VIE - Data Analyst")]
+    result = daily_run(jobs, company=BIG_CORPORATE)
+    kept = {j.title for j in jobs if result.job(j.title)["filtered_reason"] is None}
+    assert kept == {"Stage - Stratégie IA", "VIE - Data Analyst"}
+
+
+def test_jobs_of_a_company_you_stopped_following_leave_triage(daily_run):
+    result = daily_run([posting("Strategy Intern")])
+    assert result.job("Strategy Intern")["filtered_reason"] is None
+    db.update_company_flags(COMPANY.id, starred=False, active=False)
+    refilter.refilter()
+    assert result.job("Strategy Intern")["filtered_reason"] == "company not followed"
