@@ -12,7 +12,7 @@ import shutil
 import json
 import sqlite3
 from collections.abc import Iterable
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pandas as pd
@@ -87,6 +87,12 @@ CREATE TABLE IF NOT EXISTS runs (
     jobs_new         INTEGER DEFAULT 0,
     jobs_closed      INTEGER DEFAULT 0,
     log              TEXT
+);
+
+-- Weekly reviews already shown (issue #22): one row per week, by its Sunday.
+CREATE TABLE IF NOT EXISTS weekly_reviews (
+    sunday  TEXT PRIMARY KEY,   -- YYYY-MM-DD, your Mac's date
+    sent_at TEXT NOT NULL
 );
 
 -- Background tasks started from the dashboard (e.g. a rescore), one row per kind.
@@ -747,3 +753,42 @@ def runs_dataframe(limit: int = 20) -> pd.DataFrame:
         return pd.read_sql_query(
             "SELECT * FROM runs ORDER BY id DESC LIMIT ?", conn, params=(limit,)
         )
+
+
+# ------------------------------------------------------------ weekly review
+
+def last_sunday(day: date) -> date:
+    """`day` itself if it is a Sunday, else the Sunday before it."""
+    return day - timedelta(days=(day.weekday() + 1) % 7)
+
+
+def weekly_review_sent(sunday: date) -> bool:
+    with connect() as conn:
+        return conn.execute("SELECT 1 FROM weekly_reviews WHERE sunday = ?", (sunday.isoformat(),)).fetchone() is not None
+
+
+def record_weekly_review(sunday: date) -> None:
+    with connect() as conn:
+        conn.execute("INSERT OR IGNORE INTO weekly_reviews (sunday, sent_at) VALUES (?, ?)", (sunday.isoformat(), now()))
+
+
+def _local_midnight_utc(day: date) -> str:
+    """The start of `day` in your Mac's time zone, as a UTC time like the runs table stores."""
+    start = datetime.combine(day, datetime.min.time()).astimezone()
+    return start.astimezone(timezone.utc).isoformat(timespec="seconds")
+
+
+def ran_between(first_day: date, last_day: date) -> bool:
+    """Did a run start between the start of `first_day` and the end of `last_day` (your Mac's dates)?"""
+    with connect() as conn:
+        return conn.execute(
+            "SELECT 1 FROM runs WHERE started_at >= ? AND started_at < ? LIMIT 1",
+            (_local_midnight_utc(first_day), _local_midnight_utc(last_day + timedelta(days=1))),
+        ).fetchone() is not None
+
+
+def ran_before(day: date) -> bool:
+    """Did any run start before `day` (your Mac's date)?"""
+    with connect() as conn:
+        return conn.execute("SELECT 1 FROM runs WHERE started_at < ? LIMIT 1",
+                            (_local_midnight_utc(day),)).fetchone() is not None
