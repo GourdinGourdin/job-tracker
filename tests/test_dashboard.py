@@ -446,3 +446,17 @@ def test_theme_is_cream_until_you_pick_dark_and_dark_is_remembered(dashboard, re
     restarted.segmented_control(key="theme_choice").set_value("Cream").run()
     assert "--paper-card:#FFFCF6" in page_css(restarted)
     assert config.get_option("theme.base") == "light"
+
+
+def test_triage_waits_for_the_score_before_showing_a_job(daily_run):
+    """A big feed can leave thousands of jobs waiting for the AI: they must not
+    flood Triage or its count. They appear once they have a score."""
+    daily_run(JOBS, ANSWERS)
+    with db.connect() as conn:
+        conn.execute("UPDATE jobs SET fit_score = NULL WHERE title = 'Decent Fit Role'")
+    st.cache_data.clear()
+    app = AppTest.from_file(APP, default_timeout=30)
+    app.run()
+    assert not app.exception, app.exception
+    assert triage_titles(app) == ["Strong Fit Role"]
+    assert header(app)["to triage"] == 1

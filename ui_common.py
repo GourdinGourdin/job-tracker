@@ -373,9 +373,10 @@ def triage_queue(df: pd.DataFrame, include_low: bool = False) -> pd.DataFrame:
     """Jobs waiting in Triage: open, not removed by the rules, not yet saved/applied/dismissed.
     A job posted in several cities counts once (see merge_groups).
     Without `include_low`, jobs on the low-score shelf are left out.
-    Best score first; jobs the AI hasn't scored yet come last."""
+    Jobs the AI hasn't scored yet wait outside Triage (the header counts them
+    as "waiting for a score"), so a big new feed can't flood it. Best score first."""
     queue = merge_groups(df[(df["closed"] == 0) & df["filtered_reason"].isna() & df["hidden_reason"].isna()
-                            & (df["status"] == "new") & df["seen_at"].isna()])
+                            & (df["status"] == "new") & df["seen_at"].isna() & df["fit_score"].notna()])
     if not include_low:
         queue = queue[~below_shelf(queue)]
     return queue.sort_values(["fit_score", "date"], ascending=[False, False], na_position="last")
