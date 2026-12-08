@@ -463,20 +463,25 @@ def test_startups_keep_every_title(daily_run):
     assert result.job("Account Executive")["filtered_reason"] is None
 
 
-def test_only_france_and_london_jobs_are_kept(daily_run):
-    """Decision 2026-12-08: work in France or London only. Vague places
-    ("Remote", "EMEA", "United Kingdom" alone) are kept; VIE jobs abroad too."""
+def test_only_paris_region_and_london_jobs_are_kept(daily_run):
+    """Decisions 2026-12-08: work in Paris (Île-de-France) or London only, not elsewhere
+    in France. Vague places ("France", "Remote", "EMEA", "United Kingdom" alone) are kept;
+    VIE jobs abroad too."""
     jobs = [posting("Paris Role", location="Paris, France"), posting("Lyon Role", location="Lyon, France"),
+            posting("Nanterre Role", location="Nanterre, France"), posting("La Defense Role", location="La Défense"),
+            posting("Toulouse Role", location="Toulouse, France"), posting("France Role", location="France"),
             posting("London Role", location="London, United Kingdom"),
             posting("Munich Role", location="Munich, Germany"), posting("Zurich Role", location="Zurich, Switzerland"),
             posting("Manchester Role", location="Manchester, United Kingdom"),
             posting("Remote Role", location="Remote - EMEA"), posting("Paris or Berlin Role", location="Paris; Berlin"),
+            posting("Lyon or Paris Role", location="Lyon; Paris"),
             posting("VIE Business Analyst", location="Madrid, Spain")]
     result = daily_run(jobs)
     kept = {j.title for j in jobs if result.job(j.title)["filtered_reason"] is None}
-    assert kept == {"Paris Role", "Lyon Role", "London Role", "Remote Role", "Paris or Berlin Role",
-                    "VIE Business Analyst"}
-    assert result.job("Munich Role")["filtered_reason"] == "outside France and London"
+    assert kept == {"Paris Role", "Nanterre Role", "La Defense Role", "France Role", "London Role", "Remote Role",
+                    "Paris or Berlin Role", "Lyon or Paris Role", "VIE Business Analyst"}
+    assert result.job("Lyon Role")["filtered_reason"] == "outside Paris and London"
+    assert result.job("Munich Role")["filtered_reason"] == "outside Paris and London"
 
 
 def test_experience_is_checked_when_the_description_arrives_just_before_scoring(daily_run, monkeypatch):

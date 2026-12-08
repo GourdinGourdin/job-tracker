@@ -98,16 +98,17 @@ def outside_europe(location: str | None) -> bool:
     return bool(places) and not any(p.continent == "EU" for p in places)
 
 
-def outside_france_and_london(location: str | None) -> bool:
-    """True only when every recognised place is a city or country outside France
-    and London. Vague places ("Remote", "EMEA", "United Kingdom" alone) are kept."""
+def outside_paris_and_london(location: str | None) -> bool:
+    """True only when every recognised place is a city outside the Paris region
+    (Île-de-France) and London. Vague places ("France", "Remote", "EMEA",
+    "United Kingdom" alone) are kept: they may well be in Paris."""
     places = parse_location(location)
     if not places:
         return False
     for p in places:
-        if p.country == "FR" or p.city == "london":
+        if p.region == "Île-de-France" or p.city == "london":
             return False
-        if p.country is None or (p.country == "GB" and p.city is None):
+        if p.city is None and p.country in (None, "FR", "GB"):
             return False  # too vague to tell
     return True
 
@@ -243,9 +244,9 @@ def filter_reason(title: str, location: str | None = None, description: str | No
     years = years_asked(description)
     if years is not None and years >= MIN_YEARS_ASKED and not ENTRY.search(title):
         return f"asks for {years}+ years of experience"
-    if (outside_france_and_london(location) and not is_vie_or_graduate(title, description)
+    if (outside_paris_and_london(location) and not is_vie_or_graduate(title, description)
             and not (starred and in_us(location))):
-        return "outside France and London"
+        return "outside Paris and London"
     language = other_language_required(title, description)
     if language:
         return f"requires {language}"

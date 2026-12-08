@@ -28,7 +28,7 @@ def company(ats, ats_id, name="Big Co"):
 def broad_rules(monkeypatch):
     """The sample pages hold engineering jobs across Europe: keep them, so these
     tests stay about reading each site (the rules are tested in test_daily_run.py)."""
-    monkeypatch.setattr(prefilter, "outside_france_and_london", lambda location: False)
+    monkeypatch.setattr(prefilter, "outside_paris_and_london", lambda location: False)
     monkeypatch.setattr(prefilter, "ENGINEERING", re.compile(r"(?!x)x"))
 
 
