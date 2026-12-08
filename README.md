@@ -1,4 +1,4 @@
-# Job Tracker
+# Shortlist
 
 Finds new AI / tech / data job postings at the companies you watch, and tracks your applications.
 Full design: [../.plans/job-tracker-spec.md](../.plans/job-tracker-spec.md)
@@ -44,6 +44,13 @@ Open a terminal in this folder (`job-tracker`), then:
 - **Explore**: every job, with filters.
 - **Settings**: your CV and brief, scoring, the company list (with each company's website for its logo) and its health: open, kept and strong jobs, the last fetch that worked, failed runs in a row, and a 💤 flag for companies with no relevant job in 30 days.
 - **Companies to check** (top right): careers sites with no feed, not looked at for 14 days. Open one, then click Checked.
+
+### Demo mode
+
+For showing Shortlist on a projector: switch on **Demo mode** in Settings (next to the theme), or open
+http://localhost:8501/?demo=1. It hides your notes, contacts, follow-ups, next steps, application details
+and kits, your CV and brief, and your dismiss reasons. Jobs, scores and the AI's reasons stay. A "Demo mode"
+pill shows in the header. It is remembered until you switch it off (or open `?demo=0`).
 
 ## Files
 

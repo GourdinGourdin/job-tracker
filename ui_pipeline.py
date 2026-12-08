@@ -11,7 +11,7 @@ from datetime import date
 import pandas as pd
 import streamlit as st
 
-from ui_common import STATUS_LABELS, has, logo_html, merge_groups, score_level
+from ui_common import STATUS_LABELS, has, is_demo, logo_html, merge_groups, score_level
 from ui_split import _act, _go, detail_pane, job_keys
 
 BOARD = ["saved", "applied", "interview"]
@@ -146,13 +146,14 @@ def _card(job):
     deadline = _deadline_html(job)
     if deadline:
         lines.append(deadline)
-    if has(job["next_step"]) or has(job["next_step_date"]):
+    demo = is_demo()  # next steps, contacts and follow-ups are private: hidden on a big screen
+    if not demo and (has(job["next_step"]) or has(job["next_step_date"])):
         when = pd.to_datetime(job["next_step_date"], errors="coerce")
         overdue = pd.notna(when) and when.date() < date.today()
         due = "" if pd.isna(when) else f' · {when:%d %b}'
         step = html.escape(job["next_step"]) if has(job["next_step"]) else "Next step"
         lines.append(f'<div class="pc-next{" overdue" if overdue else ""}">→ {step}{due}</div>')
-    contact = _contact_html(job)
+    contact = "" if demo else _contact_html(job)
     if contact:
         lines.append(contact)
 
@@ -186,7 +187,7 @@ def render_pipeline_tab(all_jobs: pd.DataFrame):
             for _, job in group.iterrows():
                 _card(job)
             if group.empty:
-                st.caption("Nothing here.")
+                st.markdown('<div class="pcol-empty">Nothing here yet</div>', unsafe_allow_html=True)
 
     folded = st.columns(len(FOLDED), gap="small")
     for col, status in zip(folded, FOLDED):

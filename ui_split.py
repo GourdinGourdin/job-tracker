@@ -24,7 +24,7 @@ import db
 from prefilter import is_vie_or_graduate
 from locations import short_label
 from ui_common import (ALL_STATUSES, CATEGORIES, DISMISS_REASONS, PIPELINE_STATUSES, STATUS_LABELS,
-                       WORK_MODES, ago, bump_data, has, logo_html, score_level)
+                       WORK_MODES, ago, bump_data, has, is_demo, logo_html, score_level)
 
 LIST_PAGE = 25
 PANE_HEIGHT = 620
@@ -352,10 +352,11 @@ def detail_pane(job, prefix: str, next_key: str | None):
     if job["closed"]:
         facts.append("⚠ closed")
 
+    meta = " · ".join(str(f) for f in facts if has(f))
     head = (f'<div class="dhead">{logo_html(job["domain"], job["company"], big=True)}'
             f'<div><div class="dcompany">{"⭐ " if job["starred"] else ""}{html.escape(job["company"])}</div>'
             f'<div class="dtitle"><a href="{html.escape(job["url"])}" target="_blank">{html.escape(job["title"])}</a></div>'
-            f'<div class="dmeta">{html.escape(" · ".join(str(f) for f in facts if has(f)))}</div></div></div>')
+            f'<div class="dmeta" title="{html.escape(meta)}">{html.escape(meta)}</div></div></div>')
 
     score = job["fit_score"]
     if pd.notna(score):
@@ -398,7 +399,10 @@ def detail_pane(job, prefix: str, next_key: str | None):
     if status == "dismissed" and has(job["dismiss_reason"]):
         st.caption(f"Dismissed: {job['dismiss_reason']}")
 
-    if status in PIPELINE_STATUSES:
+    if status in PIPELINE_STATUSES and is_demo():
+        st.markdown('<div class="demo-note">Application details, notes, contacts and the application kit '
+                    'are hidden in demo mode.</div>', unsafe_allow_html=True)
+    elif status in PIPELINE_STATUSES:
         kit = None
         if status in KIT_STATUSES:
             job, kit = _application_kit(job, k, keys)

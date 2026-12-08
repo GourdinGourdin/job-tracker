@@ -8,6 +8,7 @@ import streamlit as st
 
 import db
 import scoring
+from ui_common import is_demo
 
 MIN_DECISIONS = 3
 # Medians this many points apart (or more) count as the scores agreeing with you.
@@ -55,7 +56,7 @@ def render_calibration() -> None:
         c2.metric("Median score, jobs you dismissed",
                   "–" if stats["dismissed_median"] is None else stats["dismissed_median"])
         st.markdown(verdict(stats))
-        if stats["top_reasons"]:
+        if stats["top_reasons"] and not is_demo():  # examples of your own choices: hidden in demo mode
             st.caption("Top dismiss reasons: " + " · ".join(f"{reason} ({count})"
                                                           for reason, count in stats["top_reasons"]))
 
