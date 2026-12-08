@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shortlist · your first job, shortlisted every morning</title>
+<meta name="description" content="An AI scout that reads 100+ careers sites every morning, keeps only the roles that fit you, and ranks them with a model that runs on your own laptop.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23B5562B'/%3E%3Crect x='7' y='9' width='18' height='3' rx='1.5' fill='%23fff'/%3E%3Crect x='7' y='14.5' width='12' height='3' rx='1.5' fill='%23fff' opacity='.8'/%3E%3Crect x='7' y='20' width='6' height='3' rx='1.5' fill='%23fff' opacity='.6'/%3E%3C/svg%3E">
+
+<!-- Tailwind's browser build: no install, no build step. Offline (no Wi-Fi at the
+     venue), the page uses tailwind-offline.css instead: the same CSS, saved by
+     `uv run python landing/snap.py css`. -->
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  if (!window.tailwind) {
+    const offline = document.createElement('link');
+    offline.rel = 'stylesheet';
+    offline.href = 'tailwind-offline.css';
+    document.head.appendChild(offline);
+  } else tailwind.config = {
+    theme: {
+      extend: {
+        colors: {
+          paper: 'rgb(var(--paper) / <alpha-value>)',
+          sand: 'rgb(var(--sand) / <alpha-value>)',
+          card: 'rgb(var(--card) / <alpha-value>)',
+          ink: 'rgb(var(--ink) / <alpha-value>)',
+          line: 'rgb(var(--line) / <alpha-value>)',
+          clay: 'rgb(var(--clay) / <alpha-value>)',
+          claytext: 'rgb(var(--clay-text) / <alpha-value>)',
+          onclay: 'rgb(var(--on-clay) / <alpha-value>)',
+          goodbg: 'rgb(var(--good-bg) / <alpha-value>)',
+          good: 'rgb(var(--good) / <alpha-value>)',
+          warnbg: 'rgb(var(--warn-bg) / <alpha-value>)',
+          warn: 'rgb(var(--warn) / <alpha-value>)',
+        },
+        fontFamily: {
+          sans: ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Text"', '"Segoe UI"', 'Inter', 'sans-serif'],
+          display: ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Display"', '"Segoe UI"', 'Inter', 'sans-serif'],
+          mono: ['"SF Mono"', 'Menlo', 'monospace'],
+        },
+      },
+    },
+  };
+</script>
+
+<style>
+  /* The dashboard's palette (.streamlit/config.toml and its dark theme), as RGB triplets. */
+  :root {
+    --paper: 250 246 238;  --sand: 241 234 219;  --card: 255 252 246;
+    --ink: 43 38 32;       --line: 227 217 198;  --clay: 181 86 43;
+    --clay-text: 143 65 32; --on-clay: 255 255 255;
+    --good-bg: 220 239 217; --good: 47 107 42;   --warn-bg: 248 230 196; --warn: 138 90 16;
+    --shadow: 60 40 20;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: 30 27 23;   --sand: 42 38 33;     --card: 38 34 29;
+      --ink: 237 230 218;  --line: 61 55 47;     --clay: 217 116 63;
+      --clay-text: 240 165 122; --on-clay: 30 27 23;
+      --good-bg: 36 64 42; --good: 166 220 160;  --warn-bg: 74 58 28; --warn: 242 201 121;
+      --shadow: 0 0 0;
+    }
+  }
+  html { scroll-behavior: smooth; scroll-padding-top: 5rem; }
+  body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; overflow-x: clip; }
+
+  /* Thin page frame: vertical guide lines with small squares where sections meet. */
+  .frame { position: relative; }
+  .frame::before, .frame::after {
+    content: ""; position: absolute; top: -4px; width: 7px; height: 7px;
+    background: rgb(var(--paper)); border: 1px solid rgb(var(--line)); z-index: 1;
+  }
+  .frame::before { left: -4px; }
+  .frame::after { right: -4px; }
+
+  /* Faint grid behind the hero, fading out from the centre. */
+  .hero-grid {
+    background-image:
+      linear-gradient(to right, rgb(var(--line) / .55) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(var(--line) / .55) 1px, transparent 1px);
+    background-size: 56px 56px;
+    -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 0%, #000 30%, transparent 75%);
+            mask-image: radial-gradient(ellipse 70% 60% at 50% 0%, #000 30%, transparent 75%);
+  }
+  .glow { background: radial-gradient(50% 50% at 50% 50%, rgb(var(--clay) / .22), transparent 70%); filter: blur(10px); }
+  .shadow-window {
+    box-shadow: 0 1px 0 rgb(255 255 255 / .5) inset, 0 0 0 1px rgb(var(--line)),
+                0 30px 60px -20px rgb(var(--shadow) / .25), 0 18px 36px -18px rgb(var(--shadow) / .2);
+  }
+  .shadow-card { box-shadow: 0 1px 2px rgb(var(--shadow) / .06), 0 0 0 1px rgb(var(--line)); }
+  .btn-primary {
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / .22), 0 8px 22px -10px rgb(var(--clay) / .9), 0 0 0 1px rgb(var(--clay));
+  }
+  .kbd { box-shadow: inset 0 -2px 0 rgb(var(--line)), 0 0 0 1px rgb(var(--line)); }
+
+  /* Logo marquee: two copies side by side, sliding by one copy's width. */
+  .marquee { -webkit-mask-image: linear-gradient(to right, transparent, #000 12%, #000 88%, transparent);
+                     mask-image: linear-gradient(to right, transparent, #000 12%, #000 88%, transparent); }
+  .marquee-track { display: flex; width: max-content; animation: slide var(--speed, 70s) linear infinite; }
+  .marquee-track.reverse { animation-direction: reverse; }
+  .marquee:hover .marquee-track { animation-play-state: paused; }
+  @keyframes slide { to { transform: translateX(-50%); } }
+  .logo-img { filter: grayscale(1); opacity: .8; transition: filter .3s, opacity .3s; }
+  .logo-item:hover .logo-img { filter: none; opacity: 1; }
+
+  /* Fade and un-blur into view as you scroll (only when JavaScript runs). */
+  .js [data-reveal] { opacity: 0; transform: translateY(14px); filter: blur(6px);
+    transition: opacity .8s cubic-bezier(.2,.7,.2,1), transform .8s cubic-bezier(.2,.7,.2,1), filter .8s cubic-bezier(.2,.7,.2,1);
+    transition-delay: var(--d, 0ms); }
+  .js [data-reveal].in { opacity: 1; transform: none; filter: none; }
+  /* The hero plays on load, without waiting for a scroll. */
+  .js [data-hero] { animation: rise .9s cubic-bezier(.2,.7,.2,1) both; animation-delay: var(--d, 0ms); }
+  .js [data-hero="window"] { animation-name: rise-window; animation-duration: 1.1s; }
+  @keyframes rise { from { opacity: 0; transform: translateY(14px); filter: blur(6px); } }
+  @keyframes rise-window { from { opacity: 0; transform: translateY(40px) scale(.97); } }
+
+  .flow-line { background-image: linear-gradient(to right, rgb(var(--line)) 50%, transparent 0);
+               background-size: 10px 1px; background-repeat: repeat-x; }
+
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .js [data-reveal] { opacity: 1; transform: none; filter: none; transition: none; }
+    .js [data-hero] { animation: none; }
+    .marquee { -webkit-mask-image: none; mask-image: none; }
+    .marquee-track { animation: none; width: auto; flex-wrap: wrap; justify-content: center; row-gap: .75rem; }
+    .marquee-track [aria-hidden="true"] { display: none; }
+  }
+</style>
+<script>document.documentElement.classList.add('js');</script>
+</head>
+
+<body class="bg-paper text-ink font-sans antialiased selection:bg-clay/20">
+
+<!-- ============================================================== NAV -->
+<header id="top" class="fixed inset-x-0 top-0 z-50 px-3 pt-3">
+  <nav id="nav" class="mx-auto flex h-14 max-w-6xl items-center justify-between rounded-2xl border border-transparent px-4 transition-all duration-300">
+    <a href="#top" class="flex items-center gap-2.5 font-display text-[1.05rem] font-semibold tracking-tight">
+      <svg class="h-7 w-7" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" class="fill-clay"/><rect x="7" y="9" width="18" height="3" rx="1.5" fill="#fff"/><rect x="7" y="14.5" width="12" height="3" rx="1.5" fill="#fff" opacity=".8"/><rect x="7" y="20" width="6" height="3" rx="1.5" fill="#fff" opacity=".6"/></svg>
+      Shortlist
+    </a>
+    <div class="hidden items-center gap-1 text-sm text-ink/70 md:flex">
+      <a href="#how" class="rounded-lg px-3 py-1.5 transition hover:bg-sand hover:text-ink">How it works</a>
+      <a href="#features" class="rounded-lg px-3 py-1.5 transition hover:bg-sand hover:text-ink">Features</a>
+      <a href="#numbers" class="rounded-lg px-3 py-1.5 transition hover:bg-sand hover:text-ink">Numbers</a>
+      <a href="#privacy" class="rounded-lg px-3 py-1.5 transition hover:bg-sand hover:text-ink">Privacy</a>
+    </div>
+    <a href="http://localhost:8501" class="btn-primary inline-flex items-center gap-1.5 rounded-xl bg-clay px-3.5 py-2 text-sm font-medium text-onclay transition hover:brightness-110">
+      Open my shortlist
+      <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M3 10a.75.75 0 0 1 .75-.75h10.64l-3.22-3.22a.75.75 0 1 1 1.06-1.06l4.5 4.5a.75.75 0 0 1 0 1.06l-4.5 4.5a.75.75 0 1 1-1.06-1.06l3.22-3.22H3.75A.75.75 0 0 1 3 10Z" clip-rule="evenodd"/></svg>
+    </a>
+  </nav>
+</header>
+
+<main>
+<!-- ============================================================= HERO -->
+<section class="relative overflow-hidden pt-24 md:pt-28">
+  <div class="hero-grid pointer-events-none absolute inset-x-0 top-0 h-[640px]" aria-hidden="true"></div>
+  <div class="glow pointer-events-none absolute left-1/2 top-[-180px] h-[520px] w-[900px] -translate-x-1/2" aria-hidden="true"></div>
+
+  <div class="relative mx-auto max-w-6xl px-6 text-center">
+    <a href="#privacy" data-hero class="group mx-auto inline-flex items-center gap-2 rounded-full border border-line bg-card/80 py-1 pl-1 pr-3 text-[13px] text-ink/75 shadow-sm backdrop-blur transition hover:border-clay/40">
+      <span class="rounded-full bg-clay/10 px-2 py-0.5 text-[12px] font-medium text-claytext">Private by design</span>
+      The AI runs on your laptop, not in someone's cloud
+      <svg class="h-3.5 w-3.5 transition group-hover:translate-x-0.5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M7.2 14.8a.75.75 0 0 1 0-1.06L10.94 10 7.2 6.26a.75.75 0 1 1 1.06-1.06l4.27 4.27a.75.75 0 0 1 0 1.06l-4.27 4.27a.75.75 0 0 1-1.06 0Z" clip-rule="evenodd"/></svg>
+    </a>
+
+    <h1 data-hero style="--d:80ms" class="mx-auto mt-6 max-w-4xl font-display text-[clamp(2.5rem,5.4vw,4.4rem)] font-semibold leading-[1.04] tracking-[-0.035em] text-balance">
+      Your first job,<br><span class="text-clay">shortlisted</span> every morning.
+    </h1>
+    <p data-hero style="--d:160ms" class="mx-auto mt-5 max-w-2xl text-[clamp(1.02rem,1.5vw,1.2rem)] leading-relaxed text-ink/70">
+      An AI scout that reads 100+ careers sites every morning, keeps only the roles that fit you,
+      and ranks them with a model that runs on your own laptop.
+    </p>
+
+    <div data-hero style="--d:240ms" class="mt-8 flex flex-wrap items-center justify-center gap-3">
+      <a href="http://localhost:8501" class="btn-primary inline-flex items-center gap-2 rounded-xl bg-clay px-5 py-3 text-[15px] font-medium text-onclay transition hover:brightness-110">
+        Open my shortlist
+        <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M3 10a.75.75 0 0 1 .75-.75h10.64l-3.22-3.22a.75.75 0 1 1 1.06-1.06l4.5 4.5a.75.75 0 0 1 0 1.06l-4.5 4.5a.75.75 0 1 1-1.06-1.06l3.22-3.22H3.75A.75.75 0 0 1 3 10Z" clip-rule="evenodd"/></svg>
+      </a>
+      <a href="#how" class="inline-flex items-center gap-2 rounded-xl border border-line bg-card px-5 py-3 text-[15px] font-medium shadow-sm transition hover:bg-sand">
+        How it works
+      </a>
+    </div>
+    <p data-hero style="--d:300ms" class="mt-5 text-[13px] text-ink/55">
+      End-of-studies internships <span class="mx-1.5 text-ink/25">/</span> Graduate programmes <span class="mx-1.5 text-ink/25">/</span> VIE
+    </p>
+  </div>
+
+  <!-- Product screenshot in an app window -->
+  <div class="relative mx-auto mt-12 max-w-6xl px-4 md:mt-14 md:px-6">
+    <div class="glow pointer-events-none absolute inset-x-10 top-10 h-3/4" aria-hidden="true"></div>
+    <figure data-hero="window" style="--d:380ms" class="shadow-window relative overflow-hidden rounded-2xl bg-card">
+      <div class="flex items-center gap-3 border-b border-line bg-sand/70 px-4 py-2.5">
+        <div class="flex gap-1.5" aria-hidden="true">
+          <span class="h-3 w-3 rounded-full bg-[#ED6A5E]/80"></span>
+          <span class="h-3 w-3 rounded-full bg-[#F5BF4F]/80"></span>
+          <span class="h-3 w-3 rounded-full bg-[#61C554]/80"></span>
+        </div>
+        <div class="mx-auto flex items-center gap-1.5 rounded-md border border-line bg-paper px-3 py-1 font-mono text-[11.5px] text-ink/60">
+          <svg class="h-3 w-3" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M3 5.5A2.5 2.5 0 0 1 5.5 3h9A2.5 2.5 0 0 1 17 5.5v6a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 3 11.5v-6ZM1.75 15.5a.75.75 0 0 0 0 1.5h16.5a.75.75 0 0 0 0-1.5H1.75Z"/></svg>
+          localhost:8501
+        </div>
+        <div class="hidden items-center gap-1.5 text-[11.5px] text-ink/55 sm:flex">
+          <span class="relative flex h-2 w-2"><span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-good/50 motion-reduce:hidden"></span><span class="relative inline-flex h-2 w-2 rounded-full bg-good"></span></span>
+          AI on this Mac
+        </div>
+      </div>
+      <picture>
+        <source srcset="img/triage-dark.png" media="(prefers-color-scheme: dark)">
+        <img src="img/triage-cream.png" width="2400" height="1440" class="block h-auto w-full"
+             alt="The Shortlist dashboard's Triage tab: a list of jobs ranked by fit score on the left, the selected job with its score, labels and description on the right.">
+      </picture>
+      <figcaption class="sr-only">The Triage view of the dashboard, on a copy of the database.</figcaption>
+    </figure>
+    <div class="pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-paper via-paper/80 to-transparent" aria-hidden="true"></div>
+  </div>
+</section>
+
+<!-- ======================================================= LOGO CLOUD -->
+<section class="mx-auto max-w-6xl border-x border-line">
+  <div class="frame border-t border-line px-6 py-14">
+    <p data-reveal class="text-center text-sm text-ink/60">
+      Watching the careers pages of <span class="font-semibold text-ink" data-stat="companies">103</span> companies, from Paris AI start-ups to graduate programmes worldwide
+    </p>
+    <div class="mt-8 space-y-5">
+      <div class="marquee overflow-hidden"><div class="marquee-track" id="logos-1" style="--speed:80s"></div></div>
+      <div class="marquee overflow-hidden"><div class="marquee-track reverse" id="logos-2" style="--speed:90s"></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================== HOW IT WORKS -->
+<section id="how" class="mx-auto max-w-6xl border-x border-line">
+  <div class="frame border-t border-line px-6 py-20 md:py-24">
+    <div class="mx-auto max-w-2xl text-center">
+      <p data-reveal class="text-[13px] font-medium uppercase tracking-[.14em] text-claytext">How it works</p>
+      <h2 data-reveal style="--d:60ms" class="mt-3 font-display text-[clamp(1.9rem,3.6vw,2.9rem)] font-semibold leading-tight tracking-[-0.03em] text-balance">
+        From thirty thousand postings to the few worth your evening.
+      </h2>
+      <p data-reveal style="--d:120ms" class="mt-4 text-ink/65">Every morning at 07:30, three steps run by themselves. By the time you open your laptop, it's done.</p>
+    </div>
+
+    <div class="relative mt-14 grid gap-5 md:grid-cols-3">
+      <div class="flow-line pointer-events-none absolute left-[16%] right-[16%] top-[2.15rem] hidden h-px md:block" aria-hidden="true"></div>
+
+      <!-- Step 1 -->
+      <article data-reveal class="shadow-card relative flex flex-col rounded-2xl bg-card p-6">
+        <div class="flex items-center gap-3">
+          <span class="grid h-9 w-9 place-items-center rounded-xl border border-line bg-paper font-mono text-sm text-claytext">01</span>
+          <h3 class="font-display text-lg font-semibold tracking-tight">Reads every careers site</h3>
+        </div>
+        <p class="mt-3 text-[15px] leading-relaxed text-ink/65">
+          Greenhouse, Lever, Ashby, Workday and companies' own career sites, read automatically.
+          The few that can't be read get a reminder to check by hand.
+        </p>
+        <div class="mt-auto flex flex-wrap gap-1.5 pt-6 text-[12px]">
+          <span class="rounded-md border border-line bg-paper px-2 py-1 text-ink/70">Greenhouse</span>
+          <span class="rounded-md border border-line bg-paper px-2 py-1 text-ink/70">Lever</span>
+          <span class="rounded-md border border-line bg-paper px-2 py-1 text-ink/70">Ashby</span>
+          <span class="rounded-md border border-line bg-paper px-2 py-1 text-ink/70">Workday</span>
+          <span class="rounded-md border border-line bg-paper px-2 py-1 text-ink/70">Workable</span>
+          <span class="rounded-md border border-line bg-paper px-2 py-1 text-ink/70">+ 10 more</span>
+        </div>
+      </article>
+
+      <!-- Step 2 -->
+      <article data-reveal style="--d:120ms" class="shadow-card relative flex flex-col rounded-2xl bg-card p-6">
+        <div class="flex items-center gap-3">
+          <span class="grid h-9 w-9 place-items-center rounded-xl border border-line bg-paper font-mono text-sm text-claytext">02</span>
+          <h3 class="font-display text-lg font-semibold tracking-tight">Your rules filter</h3>
+        </div>
+        <p class="mt-3 text-[15px] leading-relaxed text-ink/65">
+          Plain rules you can read and change cut what you'd never apply to: senior roles, 3+ years asked,
+          work-study, the wrong city, a language you don't speak.
+        </p>
+        <ul class="mt-auto space-y-1.5 pt-6 text-[13px]">
+          <li class="flex items-center justify-between gap-3 rounded-lg border border-line bg-paper px-3 py-1.5 text-ink/45">
+            <span class="truncate line-through decoration-ink/30">Senior Data Scientist</span><span class="shrink-0 text-[11.5px]">senior title</span>
+          </li>
+          <li class="flex items-center justify-between gap-3 rounded-lg border border-line bg-paper px-3 py-1.5 text-ink/45">
+            <span class="truncate line-through decoration-ink/30">Alternance Data Analyst</span><span class="shrink-0 text-[11.5px]">work-study</span>
+          </li>
+          <li class="flex items-center justify-between gap-3 rounded-lg border border-clay/40 bg-clay/[.06] px-3 py-1.5">
+            <span class="truncate font-medium">AI Strategy Intern · Paris</span><span class="shrink-0 text-[11.5px] text-claytext">kept</span>
+          </li>
+        </ul>
+      </article>
+
+      <!-- Step 3 -->
+      <article data-reveal style="--d:240ms" class="shadow-card relative flex flex-col rounded-2xl bg-card p-6">
+        <div class="flex items-center gap-3">
+          <span class="grid h-9 w-9 place-items-center rounded-xl border border-line bg-paper font-mono text-sm text-claytext">03</span>
+          <h3 class="font-display text-lg font-semibold tracking-tight">A local AI ranks</h3>
+        </div>
+        <p class="mt-3 text-[15px] leading-relaxed text-ink/65">
+          A model running in Ollama on your Mac reads what's left against your CV and your goals,
+          and scores each job from 0 to 100, with what fits and what's missing.
+        </p>
+        <div class="mt-auto flex items-center gap-4 rounded-xl border border-line bg-paper p-3.5 pt-3.5 [margin-top:auto]">
+          <span class="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-goodbg font-display text-xl font-semibold text-good">88</span>
+          <div class="w-full space-y-1.5 text-[11.5px] text-ink/60">
+            <div class="flex items-center gap-2"><span class="w-10">Role</span><span class="h-1.5 flex-1 rounded-full bg-line"><span class="block h-full w-[90%] rounded-full bg-clay/80"></span></span></div>
+            <div class="flex items-center gap-2"><span class="w-10">Level</span><span class="h-1.5 flex-1 rounded-full bg-line"><span class="block h-full w-full rounded-full bg-clay/80"></span></span></div>
+            <div class="flex items-center gap-2"><span class="w-10">CV</span><span class="h-1.5 flex-1 rounded-full bg-line"><span class="block h-full w-[70%] rounded-full bg-clay/80"></span></span></div>
+          </div>
+        </div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ========================================================= FEATURES -->
+<section id="features" class="mx-auto max-w-6xl border-x border-line">
+  <div class="frame border-t border-line px-6 py-20 md:py-24">
+    <div class="mx-auto max-w-2xl text-center">
+      <p data-reveal class="text-[13px] font-medium uppercase tracking-[.14em] text-claytext">Features</p>
+      <h2 data-reveal style="--d:60ms" class="mt-3 font-display text-[clamp(1.9rem,3.6vw,2.9rem)] font-semibold leading-tight tracking-[-0.03em] text-balance">
+        Built for the way students actually apply.
+      </h2>
+      <p data-reveal style="--d:120ms" class="mt-4 text-ink/65">Quick to sort, hard to forget, honest about what's missing.</p>
+    </div>
+
+    <div class="mt-14 grid gap-4 md:grid-cols-3">
+      <!-- Triage (wide) -->
+      <article data-reveal class="shadow-card group relative overflow-hidden rounded-2xl bg-card md:col-span-2">
+        <div class="grid h-full gap-0 sm:grid-cols-[1fr_1.15fr]">
+          <div class="flex flex-col p-6">
+            <h3 class="font-display text-lg font-semibold tracking-tight">Triage at keyboard speed</h3>
+            <p class="mt-2 text-[15px] leading-relaxed text-ink/65">
+              Best fit first. <span class="kbd mx-0.5 inline-grid h-6 w-6 place-items-center rounded-md bg-paper font-mono text-xs">↑</span><span class="kbd mx-0.5 inline-grid h-6 w-6 place-items-center rounded-md bg-paper font-mono text-xs">↓</span>
+              move through the list; Save or Dismiss opens the next job. Every dismiss reason teaches the scoring what you don't want.
+            </p>
+            <div class="mt-auto flex flex-wrap gap-1.5 pt-5 text-[12px]">
+              <span class="rounded-md bg-clay px-2 py-1 font-medium text-onclay">Save</span>
+              <span class="rounded-md border border-line bg-paper px-2 py-1 text-ink/70">Dismiss · too senior</span>
+              <span class="rounded-md border border-line bg-paper px-2 py-1 text-ink/70">Dismiss · wrong city</span>
+            </div>
+          </div>
+          <div class="relative min-h-[220px] overflow-hidden border-t border-line sm:border-l sm:border-t-0">
+            <picture>
+              <source srcset="img/triage-dark.png" media="(prefers-color-scheme: dark)">
+              <img src="img/triage-cream.png" alt="" loading="lazy"
+                   class="absolute left-0 top-0 h-auto w-[270%] max-w-none -translate-x-[3%] -translate-y-[28%] transition duration-700 group-hover:-translate-y-[30%] motion-reduce:transition-none">
+            </picture>
+            <div class="pointer-events-none absolute inset-0 bg-gradient-to-l from-card via-transparent to-transparent"></div>
+          </div>
+        </div>
+      </article>
+
+      <!-- Later -->
+      <article data-reveal style="--d:100ms" class="shadow-card flex flex-col rounded-2xl bg-card p-6">
+        <span class="grid h-10 w-10 place-items-center rounded-xl border border-line bg-paper text-claytext">
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>
+        </span>
+        <h3 class="mt-4 font-display text-lg font-semibold tracking-tight">Later</h3>
+        <p class="mt-2 text-[15px] leading-relaxed text-ink/65">Not now, not never. Park a job in Later and it waits outside Triage until you're ready for it.</p>
+      </article>
+
+      <!-- To-apply + kit -->
+      <article data-reveal class="shadow-card flex flex-col rounded-2xl bg-card p-6">
+        <span class="grid h-10 w-10 place-items-center rounded-xl border border-line bg-paper text-claytext">
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>
+        </span>
+        <h3 class="mt-4 font-display text-lg font-semibold tracking-tight">To-apply list, with a drafted kit</h3>
+        <p class="mt-2 text-[15px] leading-relaxed text-ink/65">Saved jobs line up in To-apply. One click drafts an application kit on your Mac: the CV points to stress, a why-me paragraph, likely interview topics.</p>
+      </article>
+
+      <!-- Weekly review -->
+      <article data-reveal style="--d:100ms" class="shadow-card flex flex-col rounded-2xl bg-card p-6">
+        <span class="grid h-10 w-10 place-items-center rounded-xl border border-line bg-paper text-claytext">
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
+        </span>
+        <h3 class="mt-4 font-display text-lg font-semibold tracking-tight">Weekly review</h3>
+        <p class="mt-2 text-[15px] leading-relaxed text-ink/65">Every Sunday, one card: strong new jobs, saved ones going stale, follow-ups that are due.</p>
+      </article>
+
+      <!-- Company health -->
+      <article data-reveal style="--d:200ms" class="shadow-card flex flex-col rounded-2xl bg-card p-6">
+        <span class="grid h-10 w-10 place-items-center rounded-xl border border-line bg-paper text-claytext">
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l2.5-6 5 12 2.5-6H21"/></svg>
+        </span>
+        <h3 class="mt-4 font-display text-lg font-semibold tracking-tight">Company health</h3>
+        <p class="mt-2 text-[15px] leading-relaxed text-ink/65">Which companies are hiring, whose careers page stopped answering, and which have gone quiet for 30 days.</p>
+      </article>
+
+      <!-- Cities merged -->
+      <article data-reveal class="shadow-card flex flex-col rounded-2xl bg-card p-6">
+        <h3 class="font-display text-lg font-semibold tracking-tight">One job, one row</h3>
+        <p class="mt-2 text-[15px] leading-relaxed text-ink/65">A role posted in five cities shows up once, with every city listed.</p>
+        <div class="mt-auto pt-5">
+          <div class="flex flex-wrap items-center gap-1.5 text-[12px] text-ink/60">
+            <span class="rounded-md border border-dashed border-line px-2 py-1">Paris</span>
+            <span class="rounded-md border border-dashed border-line px-2 py-1">London</span>
+            <span class="rounded-md border border-dashed border-line px-2 py-1">Barcelona</span>
+            <span class="rounded-md border border-dashed border-line px-2 py-1">+2</span>
+          </div>
+          <div class="mt-2 flex items-center justify-between rounded-lg border border-clay/40 bg-clay/[.06] px-3 py-2 text-[13px]">
+            <span class="font-medium">Graduate Programme 2027</span><span class="text-claytext">5 cities</span>
+          </div>
+        </div>
+      </article>
+
+      <!-- Places (wide) -->
+      <article data-reveal style="--d:100ms" class="shadow-card flex flex-col rounded-2xl bg-card p-6 md:col-span-2">
+        <h3 class="font-display text-lg font-semibold tracking-tight">Paris and London, plus programmes abroad</h3>
+        <p class="mt-2 max-w-xl text-[15px] leading-relaxed text-ink/65">
+          Any role in Paris and London. Internships and graduate programmes in Switzerland, the US, Canada and Australia.
+          VIE anywhere in the world.
+        </p>
+        <div class="mt-auto flex flex-wrap gap-2 pt-5 text-[13px]">
+          <span class="rounded-full bg-clay px-3 py-1 font-medium text-onclay">Paris region</span>
+          <span class="rounded-full bg-clay px-3 py-1 font-medium text-onclay">London</span>
+          <span class="rounded-full border border-line bg-paper px-3 py-1">Switzerland · graduate</span>
+          <span class="rounded-full border border-line bg-paper px-3 py-1">United States · graduate</span>
+          <span class="rounded-full border border-line bg-paper px-3 py-1">Canada · graduate</span>
+          <span class="rounded-full border border-line bg-paper px-3 py-1">Australia · graduate</span>
+          <span class="rounded-full border border-dashed border-clay/50 px-3 py-1 text-claytext">VIE · worldwide</span>
+        </div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ====================================================== LIVE NUMBERS -->
+<section id="numbers" class="mx-auto max-w-6xl border-x border-line">
+  <div class="frame border-t border-line px-6 py-20 md:py-24">
+    <div class="mx-auto max-w-2xl text-center">
+      <p data-reveal class="text-[13px] font-medium uppercase tracking-[.14em] text-claytext">Live numbers</p>
+      <h2 data-reveal style="--d:60ms" class="mt-3 font-display text-[clamp(1.9rem,3.6vw,2.9rem)] font-semibold leading-tight tracking-[-0.03em] text-balance">
+        One morning, by the numbers.
+      </h2>
+    </div>
+    <dl class="mt-12 grid grid-cols-2 divide-line overflow-hidden rounded-2xl border border-line bg-card md:grid-cols-4 md:divide-x">
+      <div data-reveal class="border-b border-line p-6 md:border-b-0 md:p-8 flex flex-col-reverse justify-end gap-1">
+        <dt class="text-sm text-ink/60">companies watched</dt>
+        <dd class="font-display text-[clamp(2.2rem,4vw,3.2rem)] font-semibold tracking-[-0.04em] tabular-nums"><span data-stat="companies" data-count="103">103</span></dd>
+      </div>
+      <div data-reveal style="--d:80ms" class="border-b border-l border-line p-6 md:border-b-0 md:border-l-0 md:p-8 flex flex-col-reverse justify-end gap-1">
+        <dt class="text-sm text-ink/60">job postings read in one morning</dt>
+        <dd class="font-display text-[clamp(2.2rem,4vw,3.2rem)] font-semibold tracking-[-0.04em] tabular-nums"><span data-stat="read" data-count="30437">30,437</span></dd>
+      </div>
+      <div data-reveal style="--d:160ms" class="p-6 md:p-8 flex flex-col-reverse justify-end gap-1">
+        <dt class="text-sm text-ink/60">cut by your rules before the AI reads them</dt>
+        <dd class="font-display text-[clamp(2.2rem,4vw,3.2rem)] font-semibold tracking-[-0.04em] tabular-nums"><span data-stat="filtered" data-count="99">99</span><span class="text-ink/40">%</span></dd>
+      </div>
+      <div data-reveal style="--d:240ms" class="border-l border-line p-6 md:border-l-0 md:p-8 flex flex-col-reverse justify-end gap-1">
+        <dt class="text-sm text-ink/60">strong matches, scored 70+</dt>
+        <dd class="font-display text-[clamp(2.2rem,4vw,3.2rem)] font-semibold tracking-[-0.04em] tabular-nums text-clay"><span data-stat="strong" data-count="47">47</span></dd>
+      </div>
+    </dl>
+    <p data-reveal class="mt-5 text-center text-[13px] text-ink/50">
+      Counted on <span data-stat="date">8 December 2026</span> from a copy of the tracker's database. Totals only: no saved job, no note, nothing from a CV.
+    </p>
+  </div>
+</section>
+
+<!-- ========================================================== PRIVACY -->
+<section id="privacy" class="mx-auto max-w-6xl border-x border-line">
+  <div class="frame border-t border-line px-6 py-20 md:py-24">
+    <div class="grid items-center gap-12 md:grid-cols-2">
+      <div>
+        <p data-reveal class="text-[13px] font-medium uppercase tracking-[.14em] text-claytext">Private by design</p>
+        <h2 data-reveal style="--d:60ms" class="mt-3 font-display text-[clamp(1.9rem,3.6vw,2.9rem)] font-semibold leading-tight tracking-[-0.03em] text-balance">
+          Your CV never leaves your Mac.
+        </h2>
+        <p data-reveal style="--d:120ms" class="mt-4 text-ink/65">
+          Most AI job tools want your CV on their servers. Shortlist does the opposite:
+          the scout, the database and the AI all live on your laptop.
+        </p>
+        <ul class="mt-8 space-y-4 text-[15px]">
+          <li data-reveal class="flex gap-3">
+            <svg class="mt-0.5 h-5 w-5 shrink-0 text-clay" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M16.7 5.3a1 1 0 0 1 0 1.4l-8 8a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.4L8 12.58l7.3-7.3a1 1 0 0 1 1.4 0Z" clip-rule="evenodd"/></svg>
+            <span><b class="font-semibold">The model runs in Ollama, on your Mac.</b> <span class="text-ink/65">No AI company sees your CV, your goals or your choices.</span></span>
+          </li>
+          <li data-reveal style="--d:80ms" class="flex gap-3">
+            <svg class="mt-0.5 h-5 w-5 shrink-0 text-clay" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M16.7 5.3a1 1 0 0 1 0 1.4l-8 8a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.4L8 12.58l7.3-7.3a1 1 0 0 1 1.4 0Z" clip-rule="evenodd"/></svg>
+            <span><b class="font-semibold">One file on your disk.</b> <span class="text-ink/65">Every job, score and note sits in a single database you can back up or delete.</span></span>
+          </li>
+          <li data-reveal style="--d:160ms" class="flex gap-3">
+            <svg class="mt-0.5 h-5 w-5 shrink-0 text-clay" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M16.7 5.3a1 1 0 0 1 0 1.4l-8 8a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.4L8 12.58l7.3-7.3a1 1 0 0 1 1.4 0Z" clip-rule="evenodd"/></svg>
+            <span><b class="font-semibold">No account, no tracking.</b> <span class="text-ink/65">The dashboard only answers on this computer and sends no usage statistics.</span></span>
+          </li>
+          <li data-reveal style="--d:240ms" class="flex gap-3">
+            <svg class="mt-0.5 h-5 w-5 shrink-0 text-clay" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M16.7 5.3a1 1 0 0 1 0 1.4l-8 8a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.4L8 12.58l7.3-7.3a1 1 0 0 1 1.4 0Z" clip-rule="evenodd"/></svg>
+            <span><b class="font-semibold">What goes out:</b> <span class="text-ink/65">ordinary requests for public job postings and company logos. Nothing about you.</span></span>
+          </li>
+        </ul>
+      </div>
+
+      <!-- Diagram: the web comes in, nothing about you goes out -->
+      <div data-reveal style="--d:120ms" class="relative">
+        <div class="glow pointer-events-none absolute inset-0" aria-hidden="true"></div>
+        <div class="relative">
+          <div class="mx-auto flex w-fit items-center gap-2 rounded-xl border border-line bg-card px-4 py-2.5 text-sm shadow-sm">
+            <svg class="h-4 w-4 text-ink/60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
+            Public careers sites
+          </div>
+          <div class="mx-auto grid max-w-md grid-cols-2 text-[12px] text-ink/60">
+            <div class="flex items-center justify-end gap-3 pr-8">
+              <span class="text-right">job postings in</span>
+              <span class="flex h-16 flex-col items-center" aria-hidden="true">
+                <span class="w-px flex-1 bg-gradient-to-b from-line to-clay"></span>
+                <svg class="-mt-1 h-3 w-3 text-clay" viewBox="0 0 12 12" fill="currentColor"><path d="M6 11 1 4h10z"/></svg>
+              </span>
+            </div>
+            <div class="flex items-center gap-3 pl-8">
+              <span class="relative flex h-16 flex-col items-center" aria-hidden="true">
+                <span class="w-px flex-1 border-l border-dashed border-ink/30"></span>
+                <span class="absolute top-1/2 grid h-5 w-5 -translate-y-1/2 place-items-center rounded-full border border-line bg-paper text-[10px] text-ink/60">✕</span>
+              </span>
+              <span>nothing about you out</span>
+            </div>
+          </div>
+          <div class="rounded-3xl border border-line bg-sand/60 p-4 shadow-sm">
+            <div class="mb-3 flex items-center gap-2 px-1 text-sm font-medium">
+              <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M3 5.5A2.5 2.5 0 0 1 5.5 3h9A2.5 2.5 0 0 1 17 5.5v6a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 3 11.5v-6ZM1.75 15.5a.75.75 0 0 0 0 1.5h16.5a.75.75 0 0 0 0-1.5H1.75Z"/></svg>
+              Your Mac
+              <span class="ml-auto rounded-full border border-line bg-card px-2 py-0.5 text-[11px] font-normal text-ink/60">localhost only</span>
+            </div>
+            <div class="grid grid-cols-3 gap-2.5 text-center text-[12.5px]">
+              <div class="rounded-2xl border border-line bg-card p-3">
+                <div class="mx-auto mb-2 grid h-9 w-9 place-items-center rounded-lg bg-paper text-claytext">
+                  <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>
+                </div>
+                Your CV and goals
+              </div>
+              <div class="rounded-2xl border border-clay/40 bg-card p-3 ring-4 ring-clay/10">
+                <div class="mx-auto mb-2 grid h-9 w-9 place-items-center rounded-lg bg-clay text-onclay">
+                  <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/><circle cx="12" cy="12" r="3"/></svg>
+                </div>
+                Local AI model
+              </div>
+              <div class="rounded-2xl border border-line bg-card p-3">
+                <div class="mx-auto mb-2 grid h-9 w-9 place-items-center rounded-lg bg-paper text-claytext">
+                  <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/></svg>
+                </div>
+                Your jobs and notes
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- =================================================== CALL TO ACTION -->
+<section class="mx-auto max-w-6xl border-x border-line">
+  <div class="frame border-t border-line px-6 py-20 md:py-24">
+    <div data-reveal class="shadow-card relative overflow-hidden rounded-3xl bg-card px-6 py-16 text-center md:py-20">
+      <div class="hero-grid pointer-events-none absolute inset-0 opacity-70" aria-hidden="true"></div>
+      <div class="glow pointer-events-none absolute left-1/2 top-[-60%] h-[140%] w-[80%] -translate-x-1/2" aria-hidden="true"></div>
+      <div class="relative">
+        <h2 class="mx-auto max-w-2xl font-display text-[clamp(1.9rem,3.8vw,3rem)] font-semibold leading-tight tracking-[-0.03em] text-balance">
+          Tomorrow at 07:30, your shortlist is ready.
+        </h2>
+        <p class="mx-auto mt-4 max-w-lg text-ink/65">Open the dashboard and see this morning's best matches, ranked for you, on your own machine.</p>
+        <div class="mt-8 flex flex-wrap items-center justify-center gap-3">
+          <a href="http://localhost:8501" class="btn-primary inline-flex items-center gap-2 rounded-xl bg-clay px-5 py-3 text-[15px] font-medium text-onclay transition hover:brightness-110">
+            Open my shortlist
+            <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M3 10a.75.75 0 0 1 .75-.75h10.64l-3.22-3.22a.75.75 0 1 1 1.06-1.06l4.5 4.5a.75.75 0 0 1 0 1.06l-4.5 4.5a.75.75 0 1 1-1.06-1.06l3.22-3.22H3.75A.75.75 0 0 1 3 10Z" clip-rule="evenodd"/></svg>
+          </a>
+        </div>
+        <p class="mt-4 font-mono text-[12px] text-ink/45">localhost:8501 · on this Mac</p>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<!-- =========================================================== FOOTER -->
+<footer class="mx-auto max-w-6xl border-x border-line">
+  <div class="frame flex flex-col gap-6 border-t border-line px-6 py-10 text-sm md:flex-row md:items-center md:justify-between">
+    <div>
+      <a href="#top" class="flex items-center gap-2.5 font-display font-semibold tracking-tight">
+        <svg class="h-6 w-6" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" class="fill-clay"/><rect x="7" y="9" width="18" height="3" rx="1.5" fill="#fff"/><rect x="7" y="14.5" width="12" height="3" rx="1.5" fill="#fff" opacity=".8"/><rect x="7" y="20" width="6" height="3" rx="1.5" fill="#fff" opacity=".6"/></svg>
+        Shortlist
+      </a>
+      <p class="mt-2 text-ink/55">An AI scout for your first job. Built for a hackathon, December 2026.</p>
+    </div>
+    <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-ink/60">
+      <a href="#how" class="hover:text-ink">How it works</a>
+      <a href="#features" class="hover:text-ink">Features</a>
+      <a href="#numbers" class="hover:text-ink">Numbers</a>
+      <a href="#privacy" class="hover:text-ink">Privacy</a>
+      <span class="hidden text-ink/25 md:inline">|</span>
+      <span class="text-ink/45">Streamlit · SQLite · Ollama</span>
+    </div>
+  </div>
+</footer>
+<div class="h-6"></div>
+
+<script>
+// Companies from data/companies.yaml (name, website). Logos come from the same
+// favicon service the dashboard uses; if one fails, its initial is shown instead.
+const ROW_1 = [
+  ['Mistral AI', 'mistral.ai'], ['Hugging Face', 'huggingface.co'], ['Dataiku', 'dataiku.com'], ['Alan', 'alan.com'],
+  ['Qonto', 'qonto.com'], ['Doctolib', 'doctolib.fr'], ['Pennylane', 'pennylane.com'], ['Back Market', 'backmarket.com'],
+  ['Ledger', 'ledger.com'], ['ElevenLabs', 'elevenlabs.io'], ['Synthesia', 'synthesia.io'], ['Helsing', 'helsing.ai'],
+  ['Photoroom', 'photoroom.com'], ['Pigment', 'pigment.com'], ['BlaBlaCar', 'blablacar.com'], ['Revolut', 'revolut.com'],
+  ['Monzo', 'monzo.com'], ['Deliveroo', 'deliveroo.co.uk'], ['LVMH', 'lvmh.com'], ['BNP Paribas', 'bnpparibas.com'],
+  ['TotalEnergies', 'totalenergies.com'], ['Schneider Electric', 'se.com'], ['BCG X', 'bcg.com'], ['Ardian', 'ardian.com'],
+];
+const ROW_2 = [
+  ['Anthropic', 'anthropic.com'], ['OpenAI', 'openai.com'], ['Databricks', 'databricks.com'], ['Perplexity', 'perplexity.ai'],
+  ['Stripe', 'stripe.com'], ['Notion', 'notion.so'], ['Linear', 'linear.app'], ['Figma', 'figma.com'],
+  ['Datadog', 'datadoghq.com'], ['Palantir', 'palantir.com'], ['NVIDIA', 'nvidia.com'], ['Microsoft', 'microsoft.com'],
+  ['Google', 'google.com'], ['Amazon', 'amazon.com'], ['Apple', 'apple.com'], ['Meta', 'meta.com'],
+  ['Snowflake', 'snowflake.com'], ['Cursor', 'cursor.com'], ['Canva', 'canva.com'], ['Atlassian', 'atlassian.com'],
+  ['Duolingo', 'duolingo.com'], ['Coinbase', 'coinbase.com'], ['Waymo', 'waymo.com'], ['Wayve', 'wayve.ai'],
+];
+
+function logoItem([name, domain]) {
+  const item = document.createElement('span');
+  item.className = 'logo-item flex shrink-0 items-center gap-2.5 px-5 text-[15px] font-medium text-ink/70';
+  const tile = document.createElement('span');
+  tile.className = 'grid h-8 w-8 place-items-center overflow-hidden rounded-lg bg-white ring-1 ring-line';
+  const img = new Image();
+  img.src = `https://www.google.com/s2/favicons?domain=${domain}&sz=128`;
+  img.alt = '';
+  img.width = img.height = 22;
+  img.loading = 'lazy';
+  img.className = 'logo-img h-[22px] w-[22px] object-contain';
+  img.onerror = () => {
+    tile.textContent = name[0];
+    tile.className = 'grid h-8 w-8 place-items-center rounded-lg bg-sand text-sm font-semibold text-ink/60 ring-1 ring-line';
+  };
+  tile.appendChild(img);
+  item.append(tile, name);
+  return item;
+}
+function fillRow(id, companies) {
+  const track = document.getElementById(id);
+  // Two copies: the animation slides by exactly one copy, so the loop is seamless.
+  for (const copy of [0, 1]) {
+    const group = document.createElement('div');
+    group.className = 'flex shrink-0 items-center';
+    if (copy) group.setAttribute('aria-hidden', 'true');
+    companies.forEach(c => group.appendChild(logoItem(c)));
+    track.appendChild(group);
+  }
+}
+fillRow('logos-1', ROW_1);
+fillRow('logos-2', ROW_2);
+
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// Reveal on scroll.
+const reveal = new IntersectionObserver(entries => {
+  entries.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); reveal.unobserve(e.target); } });
+}, { rootMargin: '0px 0px -8% 0px', threshold: 0.12 });
+document.querySelectorAll('[data-reveal]').forEach(el => calm ? el.classList.add('in') : reveal.observe(el));
+
+// Count the numbers up once they come into view (they are already right without JavaScript).
+const counters = new IntersectionObserver(entries => {
+  entries.forEach(e => {
+    if (!e.isIntersecting) return;
+    counters.unobserve(e.target);
+    const el = e.target, end = Number(el.dataset.count), start = performance.now(), ms = 1400;
+    const tick = now => {
+      const t = Math.min(1, (now - start) / ms), eased = 1 - Math.pow(1 - t, 3);
+      el.textContent = Math.round(end * eased).toLocaleString('en-US');
+      if (t < 1) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+}, { threshold: 0.6 });
+if (!calm) document.querySelectorAll('#numbers [data-count]').forEach(el => counters.observe(el));
+
+// Nav: transparent at the top, a floating bar once you scroll.
+const nav = document.getElementById('nav');
+const onScroll = () => {
+  const scrolled = scrollY > 24;
+  nav.classList.toggle('bg-card/80', scrolled);
+  nav.classList.toggle('backdrop-blur-md', scrolled);
+  nav.classList.toggle('border-line', scrolled);
+  nav.classList.toggle('shadow-card', scrolled);
+  nav.classList.toggle('max-w-4xl', scrolled);
+  nav.classList.toggle('max-w-6xl', !scrolled);
+};
+addEventListener('scroll', onScroll, { passive: true });
+onScroll();
+</script>
+</body>
+</html>

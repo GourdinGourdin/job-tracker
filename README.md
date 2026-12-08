@@ -45,6 +45,13 @@ Open a terminal in this folder (`job-tracker`), then:
 - **Settings**: your CV and brief, scoring, the company list (with each company's website for its logo) and its health: open, kept and strong jobs, the last fetch that worked, failed runs in a row, and a 💤 flag for companies with no relevant job in 30 days.
 - **Companies to check** (top right): careers sites with no feed, not looked at for 14 days. Open one, then click Checked.
 
+## Landing page
+
+`landing/index.html` is the one-page pitch for **Shortlist** (Tailwind from its online script, no build step).
+Double-click it to open; its buttons go to the dashboard at http://localhost:8501. It follows the Mac's
+light/dark setting and works without Wi-Fi (it falls back to `landing/tailwind-offline.css`; logos then show initials).
+To refresh its dashboard screenshots and numbers, see [landing/screenshots.md](landing/screenshots.md).
+
 ## Files
 
 | File | What it does |
