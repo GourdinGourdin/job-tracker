@@ -5,6 +5,8 @@ tests/fixtures/ (trimmed from the real sites): nothing touches the network."""
 
 import re
 import json
+import threading
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -197,6 +199,50 @@ def test_amazon_reads_europe_and_only_student_searches_in_the_us_canada_australi
     assert job["url"] == "https://www.amazon.jobs/en/jobs/10610001/solutions-architect-aws-startups"
     assert job["posted_at"].startswith("2026-11-30")
     assert job["description"].startswith("Help French startups build on AWS.\nYou will work with founders.")
+
+
+# ------------------------------------------------------------------ Workable
+
+class Concurrency:
+    """Counts how many requests a fake site is answering at the same time."""
+
+    def __init__(self):
+        self.now, self.most, self.lock = 0, 0, threading.Lock()
+
+    def __enter__(self):
+        with self.lock:
+            self.now += 1
+            self.most = max(self.most, self.now)
+            return self.now
+
+    def __exit__(self, *exc):
+        with self.lock:
+            self.now -= 1
+
+
+def test_workable_boards_are_asked_one_at_a_time(daily_run, site):
+    """Workable answers "429 Too Many Requests" when a second board is asked while
+    one is still loading (Hugging Face, Giskard and Exotec failed that way)."""
+    workable = Concurrency()
+
+    def pick(request):
+        with workable as busy:
+            if busy > 1:
+                return httpx.Response(429, text="Too Many Requests")
+            time.sleep(0.05)
+            account = request.url.path.rsplit("/", 1)[-1]
+            return httpx.Response(200, json={"jobs": [{
+                "shortcode": f"{account}-1", "title": f"Strategy Intern {account}", "city": "Paris",
+                "country": "France", "url": f"https://apply.workable.com/{account}/j/1/",
+                "published_on": datetime.now(timezone.utc).date().isoformat()}]})
+
+    site(pick)
+    boards = [company("workable", account, name).model_copy(update={"id": account})
+              for account, name in [("huggingface", "Hugging Face"), ("giskard", "Giskard"), ("exotec", "Exotec")]]
+    result = daily_run(None, feed=FETCHERS["workable"], companies=boards)
+
+    assert result.stats["companies_ok"] == 3
+    assert workable.most == 1
 
 
 # ---------------------------------------------------------------- Microsoft
