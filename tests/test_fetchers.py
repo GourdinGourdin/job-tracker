@@ -39,7 +39,6 @@ def site(monkeypatch):
     """Answer the fetchers' requests with saved samples. Call it with a function
     that picks the sample file for each request. Returns the list of requests made."""
     monkeypatch.setattr(base, "RATE_LIMIT_WAITS", [0, 0])
-    monkeypatch.setattr(microsoft, "SECONDS_BETWEEN_PAGES", 0)
     monkeypatch.setattr(base, "PAUSE_SECONDS", 0)
     requests: list[httpx.Request] = []
 
@@ -267,7 +266,7 @@ def test_microsoft_searches_each_country_and_retries_when_rate_limited(daily_run
                        company=company("microsoft", "microsoft.com", "Microsoft"))
 
     searches = [r.url.params["location"] for r in requests if r.url.path.endswith("/search")]
-    assert searches == ["France", "Germany", "Germany"]  # Germany asked again after the 429
+    assert sorted(searches) == ["France", "Germany", "Germany"]  # Germany asked again after the 429
     assert result.stats["companies_ok"] == 1
     assert result.stats["jobs_seen"] == 2  # the job listed in both countries counts once
 
@@ -278,6 +277,34 @@ def test_microsoft_searches_each_country_and_retries_when_rate_limited(daily_run
     assert architect["posted_at"] == datetime.fromtimestamp(1795000000, tz=timezone.utc).isoformat()
     # The description is downloaded at scoring time, as for Workday.
     assert architect["description"].startswith("Overview\nHelp customers build AI apps on Azure.")
+
+
+def test_microsoft_reads_a_few_countries_at_a_time_without_pausing(daily_run, site, monkeypatch):
+    """Microsoft used to pause 2 seconds before every page, one country after the
+    other: about 6 minutes. It now reads 4 countries at a time and only waits
+    when the site answers 429 (tested above)."""
+    monkeypatch.setattr(microsoft, "EUROPE", ["France", "Germany", "Spain", "Italy", "Ireland", "Belgium"])
+    monkeypatch.setattr(microsoft, "ABROAD", [])
+    monkeypatch.setattr(prefilter, "MAX_AGE_DAYS", 100_000)
+    searches = Concurrency()
+
+    def pick(request):
+        if request.url.path.endswith("/position_details"):
+            return "microsoft_job_detail.json"
+        with searches:
+            time.sleep(0.05)
+        country = request.url.params["location"]
+        if country in ("France", "Germany"):
+            return f"microsoft_{country.lower()}.json"
+        return httpx.Response(200, json={"status": 200, "data": {"positions": [], "count": 0}})
+
+    site(pick)
+    started = time.monotonic()
+    result = daily_run(None, feed=FETCHERS["microsoft"], company=company("microsoft", "microsoft.com", "Microsoft"))
+
+    assert result.stats["jobs_seen"] == 2
+    assert 1 < searches.most <= 4
+    assert time.monotonic() - started < 2  # with a 2-second pause per page: over 12 seconds
 
 
 # ------------------------------------------------------------------- Phenom
