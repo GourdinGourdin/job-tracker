@@ -235,13 +235,67 @@ def _is_heading(line: str) -> bool:
     return len(line) <= 70 and not line.endswith((".", ",", ";")) and len(line.split()) <= 10
 
 
+# Some feeds (Schneider Electric's Jibe site) send the description as one flat block:
+# no line breaks at all. These are the section titles and task verbs used to cut it back
+# into headings and bullets. Display only: the stored text (what the AI reads) is unchanged.
+FLAT_HEADINGS = [
+    # French
+    "Présentation du stage", "Présentation du poste", "Présentation de l'entreprise", "Présentation de l’entreprise",
+    "Votre environnement de travail", "Votre environnement", "Contexte", "Le contexte", "Vos missions", "Missions",
+    "Vos responsabilités", "Principales responsabilités", "Responsabilités", "Votre rôle", "Le poste", "Votre profil",
+    "Profil recherché", "Profil", "Compétences requises", "Compétences appréciées", "Compétences", "Soft skills",
+    "Qualifications", "Livrables attendus", "Durée", "Date de début", "Pourquoi nous rejoindre", "Pourquoi nous rejoindre ?",
+    "Ce que nous offrons", "Ce que nous vous offrons", "Avantages", "Qui sommes-nous", "Qui sommes-nous ?",
+    "Gouvernance des données", "Reporting et analyse", "Collaboration et amélioration continue",
+    # English
+    "Position Overview", "About the role", "About the job", "About us", "About Schneider Electric",
+    "What you will do", "What you'll do", "What will you do", "Your responsibilities", "Key responsibilities",
+    "Responsibilities", "What we are looking for", "What we're looking for", "Who you are", "Your profile",
+    "Requirements", "Qualifications", "Preferred qualifications", "Skills", "What we offer", "Benefits",
+    "Why us", "Why us?", "Let us learn about you", "Looking to make an IMPACT with your career?",
+]
+TASK_VERBS = [
+    "Accompagner", "Améliorer", "Analyser", "Animer", "Assister", "Assurer", "Automatiser", "Collaborer",
+    "Concevoir", "Construire", "Contribuer", "Coordonner", "Définir", "Développer", "Documenter", "Effectuer",
+    "Élaborer", "Fiabiliser", "Garantir", "Gérer", "Identifier", "Maintenir", "Mener", "Mettre", "Optimiser",
+    "Organiser", "Participer", "Piloter", "Préparer", "Produire", "Proposer", "Réaliser", "Rédiger", "Suivre",
+    "Soutenir", "Travailler", "Veiller",
+]
+_HEADING_RE = re.compile(
+    r"(?:(?<=^)|(?<=[\s.:!?]))(" + "|".join(re.escape(h) for h in sorted(FLAT_HEADINGS, key=len, reverse=True))
+    + r")(?=\s*:?\s+[A-ZÀ-ÖØ-Þ·•\-]|\s*:?\s*$)")
+# A task verb starts a bullet after a sentence end, or right after a small untitled
+# heading ("Clôture mensuelle et qualité des données Collaborer avec...").
+_VERB_RE = re.compile(r"(?<=[.:;a-zà-öø-ÿ]) +(?=(?:" + "|".join(TASK_VERBS) + r")\b)")
+_STARTS_WITH_VERB = re.compile(r"^(?:" + "|".join(TASK_VERBS) + r")\b")
+_BULLET_RE = re.compile(r"\s*[·•]\s*|\s+-\s+(?=[A-ZÀ-ÖØ-Þ])")
+
+
+def reflow_flat(text: str) -> str:
+    """Rebuild headings and bullets in a description that came as one flat line."""
+    if "\n" in text or len(text) < 200:
+        return text
+    out = _HEADING_RE.sub(lambda m: f"\n{m.group(1)}\n", text)
+    out = _BULLET_RE.sub("\n- ", out)
+    out = _VERB_RE.sub("\n- ", out)
+    out = re.sub(r"\.\s+\.", ".", out)
+    lines = []
+    for line in out.splitlines():
+        line = line.strip() if line.strip().startswith("- ") else line.strip(" :")
+        if _STARTS_WITH_VERB.match(line):
+            line = "- " + line  # the first task right after a heading
+        if line:
+            lines.append(line)
+    return "\n".join(lines)
+
+
 def _description_html(text) -> str:
     """The posting, one line per paragraph / bullet / heading (as the fetchers store it),
     turned into spaced paragraphs, bullet lists and small headings."""
     if not has(text):
         return '<div class="jdesc empty">No description in the feed. Click Open posting to read it.</div>'
     blocks, bullets = [], []
-    lines = [line.strip() for line in str(text)[:12000].splitlines() if line.strip()]
+    lines = [line.strip() for line in reflow_flat(str(text)[:12000]).splitlines() if line.strip()]
     # Some sites wrap each bullet's text in its own paragraph, leaving a lone "-"
     # on one line and the text on the next: glue them back together.
     merged = []
