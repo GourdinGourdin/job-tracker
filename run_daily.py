@@ -48,7 +48,7 @@ SCORING_MINUTES_PER_RUN = 25
 # Failed companies are tried again after these waits (in seconds).
 RETRY_WAITS = [30, 120, 300, 600]
 # How many sites are read at the same time (each site also has its own limit:
-# see HOST_LIMITS in fetchers/base.py).
+# see SITE_LIMITS in fetchers/base.py).
 SITES_AT_ONCE = 16
 # At 07:30 the Mac is often just waking up, without network for a few minutes. The
 # update first waits (up to this long) for the network, checking every few seconds.
@@ -186,14 +186,14 @@ def notify_deadlines(log=print) -> None:
     jobs = db.deadlines_to_remind(day, REMINDER_DAYS)
     if not jobs:
         return
-    if len(jobs) == 1:
-        days_left = (date.fromisoformat(jobs[0]["apply_by"]) - day).days
-        when = {0: "today", 1: "tomorrow"}.get(days_left, f"in {days_left} days")
-        title = f"{APP_NAME}: deadline {when}"
-    else:
-        title = f"{APP_NAME}: {len(jobs)} deadlines in the next {REMINDER_DAYS} days"
-    lines = [f"{job['title']} · {job['company']} · apply by {_short_date(job['apply_by'])}" for job in jobs]
-    try:  # a notification problem must not fail the update
+    try:  # a reminder problem must not fail the update
+        if len(jobs) == 1:
+            days_left = (date.fromisoformat(jobs[0]["apply_by"]) - day).days
+            when = {0: "today", 1: "tomorrow"}.get(days_left, f"in {days_left} days")
+            title = f"{APP_NAME}: deadline {when}"
+        else:
+            title = f"{APP_NAME}: {len(jobs)} deadlines in the next {REMINDER_DAYS} days"
+        lines = [f"{job['title']} · {job['company']} · apply by {_short_date(job['apply_by'])}" for job in jobs]
         notify(title, "\n".join(lines + [f"Open {DASHBOARD_URL}"]))
         db.record_reminders([job["key"] for job in jobs], "deadline")  # only once shown: never twice
         log(f"Deadline reminder: {'; '.join(lines)}.")
