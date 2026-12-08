@@ -23,5 +23,5 @@ def last_update_html(run: dict | None) -> str:
         return f'<span class="run-status ok">{text} ✓</span>'
     count = f"{len(failed)} compan{'ies' if len(failed) > 1 else 'y'} failed"
     names = escape("Failed: " + ", ".join(failed), quote=True)
-    return (f'{text} · <span class="run-status warn" title="{names}" '
-            f'style="color:#A8461B; opacity:1; cursor:help; border-bottom:1px dotted currentColor;">⚠ {count}</span>')
+    return (f'{text} · <span class="run-status warn alert-count" title="{names}" '
+            f'style="opacity:1; cursor:help; border-bottom:1px dotted currentColor;">⚠ {count}</span>')

@@ -103,6 +103,13 @@ CREATE TABLE IF NOT EXISTS tasks (
     pid         INTEGER,
     total       INTEGER
 );
+
+-- Your dashboard choices that must survive a restart (theme, Explore presets...).
+-- The value is JSON.
+CREATE TABLE IF NOT EXISTS settings (
+    name  TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
 """
 
 
@@ -441,6 +448,24 @@ def set_status(keys: str | Iterable[str], status: str, dismiss_reason: str | Non
         )
 
 
+def status_snapshot(keys: str | Iterable[str]) -> list[dict]:
+    """Each job's status fields as they are now, to put back with restore_status (Undo)."""
+    keys = _keys(keys)
+    marks = ", ".join("?" * len(keys))
+    with connect() as conn:
+        rows = conn.execute(
+            f"SELECT key, status, status_updated_at, dismiss_reason FROM jobs WHERE key IN ({marks})", keys)
+        return [dict(row) for row in rows]
+
+
+def restore_status(snapshot: list[dict]) -> None:
+    """Put back the status fields saved by status_snapshot."""
+    with connect() as conn:
+        conn.executemany(
+            "UPDATE jobs SET status = :status, status_updated_at = :status_updated_at, "
+            "dismiss_reason = :dismiss_reason WHERE key = :key", snapshot)
+
+
 APPLICATION_FIELDS = ("status", "applied_at", "contact", "contact_role", "contact_how", "follow_up_date",
                       "notes", "next_step", "next_step_date")
 
@@ -633,6 +658,24 @@ def recent_score_times(limit: int = 200) -> list[str]:
 def count_scored_since(iso_time: str) -> int:
     with connect() as conn:
         return conn.execute("SELECT COUNT(*) FROM jobs WHERE scored_at >= ?", (iso_time,)).fetchone()[0]
+
+
+# ----------------------------------------------------------------- settings
+
+def get_setting(name: str, default=None):
+    with connect() as conn:
+        row = conn.execute("SELECT value FROM settings WHERE name = ?", (name,)).fetchone()
+    if row is None:
+        return default
+    try:
+        return json.loads(row["value"])
+    except ValueError:
+        return default
+
+
+def set_setting(name: str, value) -> None:
+    with connect() as conn:
+        conn.execute("INSERT OR REPLACE INTO settings (name, value) VALUES (?, ?)", (name, json.dumps(value)))
 
 
 # ------------------------------------------------------- background tasks

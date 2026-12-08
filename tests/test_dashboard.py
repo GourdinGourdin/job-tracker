@@ -323,3 +323,126 @@ def test_failing_feed_shows_its_streak(dashboard):
     app = open_tab(dashboard([], feed=broken_feed), ":material/settings: Settings")
     acme = company_rows(app)["Acme AI"]
     assert acme["Failed runs in a row"] == 1 and acme["Status"] == "Failed last run"
+
+
+# ------------------------------------------------------------ undo dismiss
+
+def test_undo_after_dismiss_restores_the_job_and_its_reason(dashboard):
+    app = dashboard(JOBS, ANSWERS)
+    key = key_of("Strong Fit Role")
+    app.button(key=f"why0_tr_{key}").click().run()  # dismissed with a reason
+    assert statuses()["Strong Fit Role"] == "dismissed"
+    assert "gone" in row_of(app, "Strong Fit Role")  # struck through in the list
+
+    app.button(key="undo_tr").click().run()
+    assert not app.exception, app.exception
+    assert statuses()["Strong Fit Role"] == "new"
+    with db.connect() as conn:
+        assert conn.execute("SELECT dismiss_reason FROM jobs WHERE key = ?", (key,)).fetchone()[0] is None
+    assert "gone" not in row_of(app, "Strong Fit Role")
+    assert header(app)["to triage"] == 2
+    assert not [b for b in app.button if b.key == "undo_tr"]  # used up
+
+
+def test_undo_also_restores_a_saved_job_dismissed_in_explore(dashboard):
+    app = dashboard(JOBS, ANSWERS)
+    key = key_of("Decent Fit Role")
+    db.set_status(key, "saved")
+    app = open_tab(app, ":material/search: Explore")
+    app.session_state["ex_cur"] = key
+    app.run()
+    app.button(key=f"dismiss_ex_{key}").click().run()
+    assert statuses()["Decent Fit Role"] == "dismissed"
+    app.button(key="undo_ex").click().run()
+    assert statuses()["Decent Fit Role"] == "saved"
+
+
+def test_undo_disappears_after_10_seconds(dashboard, monkeypatch):
+    import ui_split
+    clock = [1000.0]
+    monkeypatch.setattr(ui_split, "_clock", lambda: clock[0])
+    app = dashboard(JOBS, ANSWERS)
+    app.button(key=f"dismiss_tr_{key_of('Strong Fit Role')}").click().run()
+    clock[0] += 9
+    app.run()
+    assert [b for b in app.button if b.key == "undo_tr"]
+    clock[0] += 2
+    app.run()
+    assert not [b for b in app.button if b.key == "undo_tr"]
+    assert statuses()["Strong Fit Role"] == "dismissed"
+
+
+# ------------------------------------------------------------ Explore presets
+
+EXPLORE = ":material/search: Explore"
+PRESET_JOBS = START_JOBS + [posting("Weak July Role")]
+PRESET_ANSWERS = {**START_ANSWERS,
+                  "Weak July Role": model_answer(role_match=2, level_match=5, profile_match=3, start_month="2027-07")}
+
+
+def preset_button(app, label):
+    return next(b for b in app.button if b.key and b.key.startswith("preset_") and b.label == label)
+
+
+def test_a_built_in_preset_applies_its_filters_in_one_click(dashboard):
+    app = open_tab(dashboard(PRESET_JOBS, PRESET_ANSWERS), EXPLORE)
+    assert len(triage_titles(app)) == 4
+    preset_button(app, "Strong & fits start").click().run()
+    assert not app.exception, app.exception
+    assert sorted(triage_titles(app)) == ["No Start Date", "Starts July"]
+    assert app.session_state["f_min_score"] == 70
+
+
+def test_current_filters_can_be_saved_as_a_preset_that_survives_a_restart(dashboard):
+    app = open_tab(dashboard(PRESET_JOBS, PRESET_ANSWERS), EXPLORE)
+    app.text_input(key="f_keywords").input("July").run()
+    app.text_input(key="preset_name").input("July only").run()
+    app.button(key="preset_save").click().run()
+    assert not app.exception, app.exception
+
+    restarted = open_tab(AppTest.from_file(APP, default_timeout=30), EXPLORE)
+    assert len(triage_titles(restarted)) == 4
+    preset_button(restarted, "July only").click().run()
+    assert sorted(triage_titles(restarted)) == ["Starts July", "Weak July Role"]
+
+    restarted.button(key="preset_del_0").click().run()
+    assert not [b for b in restarted.button if b.label == "July only"]
+
+
+# ------------------------------------------------------------------ theme
+
+SETTINGS = ":material/settings: Settings"
+
+
+@pytest.fixture
+def restore_theme():
+    from streamlit import config
+    before = {name: config.get_option(f"theme.{name}") for name in ("base", "backgroundColor", "textColor")}
+    yield
+    for name, value in before.items():
+        config.set_option(f"theme.{name}", value)
+
+
+def page_css(app) -> str:
+    return next(m.value for m in app.markdown if "<style>" in m.value)
+
+
+def test_theme_is_cream_until_you_pick_dark_and_dark_is_remembered(dashboard, restore_theme):
+    from streamlit import config
+    app = dashboard(JOBS, ANSWERS)
+    assert "--paper-card:#FFFCF6" in page_css(app)
+
+    app = open_tab(app, SETTINGS)
+    app.segmented_control(key="theme_choice").set_value("Dark").run()
+    assert not app.exception, app.exception
+    assert "--paper-card:#26221D" in page_css(app)
+    assert config.get_option("theme.base") == "dark"
+
+    restarted = AppTest.from_file(APP, default_timeout=30)
+    restarted.run()
+    assert "--paper-card:#26221D" in page_css(restarted)  # remembered across restarts
+
+    restarted = open_tab(restarted, SETTINGS)
+    restarted.segmented_control(key="theme_choice").set_value("Cream").run()
+    assert "--paper-card:#FFFCF6" in page_css(restarted)
+    assert config.get_option("theme.base") == "light"

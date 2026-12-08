@@ -18,19 +18,20 @@ import streamlit as st
 import db
 from fetchers import FETCHERS
 from models import Company
-from ui_common import (CATEGORIES, FITS_START_HELP, below_shelf, fits_start, header_counts, inject_css,
-                       load_jobs, merge_groups, search_jobs, triage_queue)
+from ui_common import (CATEGORIES, FITS_START_HELP, THEMES, apply_theme, below_shelf, current_theme, fits_start,
+                       header_counts, inject_css, load_jobs, merge_groups, search_jobs, set_theme, triage_queue)
 from ui_companies import (HEALTH_COLUMNS, HEALTH_READ_ONLY, health_table, manual_check_list, manual_companies,
                           to_check_button)
 from ui_add import add_job_popover, show_added_job
 from ui_jobs import render_jobs_tab
 from ui_pipeline import render_pipeline_tab
-from ui_split import split_view
+from ui_split import split_view, undo_bar
 from ui_status import last_update_html
 from ui_weekly import render_weekly_card
 
 st.set_page_config(page_title="Job Tracker", page_icon="🎯", layout="wide")
 db.init_db()
+apply_theme()
 inject_css()
 if "toast" in st.session_state:  # set by an action during the previous click
     st.toast(st.session_state.pop("toast"), icon=":material/check:")
@@ -107,6 +108,7 @@ def caught_up():
 if tab_triage.open:
     with tab_triage:
         show_added_job()  # a job you just added: say so and select it
+        undo_bar("tr")  # "Dismissed: ... [Undo]" for 10 seconds after a Dismiss
         # The list is frozen when you open it, so jobs don't jump around while
         # you work. Refresh picks up jobs that arrived since.
         # It holds every posting, so a job listed in several cities stays one row.
@@ -193,6 +195,11 @@ if tab_pipeline.open:
 
 if tab_settings.open:
     with tab_settings:
+        with st.container(horizontal=True, vertical_alignment="center", gap="small"):
+            st.markdown("**Look**")
+            st.segmented_control("Theme", list(THEMES), default=current_theme(), key="theme_choice",
+                                 label_visibility="collapsed", on_change=lambda: set_theme(st.session_state.theme_choice),
+                                 help="Remembered on this Mac, even after a restart.")
         tab_profile, tab_companies = st.tabs([":material/person: Profile & scoring", ":material/apartment: Companies"])
 
     with tab_companies:

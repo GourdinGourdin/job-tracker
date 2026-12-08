@@ -361,3 +361,22 @@ def test_application_deadline_is_stored(daily_run):
     )
     assert result.job("Graduate Programme - Strategy")["apply_by"] == "2027-01-15"
     assert result.job("Solutions Engineer")["apply_by"] is None
+
+
+def test_each_run_keeps_a_daily_log_and_deletes_daily_logs_over_30_days_old(daily_run, tracker):
+    logs = tracker / "logs"
+    logs.mkdir()
+    today = datetime.now().date()
+    old = logs / f"daily-{today - timedelta(days=31):%Y-%m-%d}.log"
+    recent = logs / f"daily-{today - timedelta(days=29):%Y-%m-%d}.log"
+    others = [logs / "daily.log", logs / "dashboard.log", logs / "scoring-full.log", logs / "daily-notes.txt"]
+    for path in [old, recent, *others]:
+        path.write_text("x")
+
+    daily_run([posting("AI Deployment Strategist")])
+
+    assert not old.exists()
+    assert recent.exists()
+    assert all(path.exists() for path in others)  # only dated daily logs are ever deleted
+    todays = (logs / f"daily-{today:%Y-%m-%d}.log").read_text()
+    assert "Fetch done" in todays
