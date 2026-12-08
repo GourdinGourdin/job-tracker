@@ -17,7 +17,7 @@ ALL_STATUSES = ["new"] + PIPELINE_STATUSES + ["dismissed"]
 STATUS_LABELS = {"new": "New", "saved": "Saved", "applied": "Applied", "interview": "Interview",
                  "offer": "Offer", "rejected": "Rejected", "dismissed": "Dismissed"}
 DISMISS_REASONS = ["Too technical", "Too sales-heavy", "Wrong sector", "Too senior",
-                   "Boring company", "Wrong location", "Wrong contract", "Other"]
+                   "Boring company", "Wrong location", "Wrong contract", "Too late to apply", "Other"]
 CATEGORIES = {"startup": "Startup", "scaleup": "Scale-up", "bigtech": "Big tech",
               "corporate": "Corporate", "fund": "Fund", "imported": "Added from a link"}
 WORK_MODES = {"onsite": "On-site", "hybrid": "Hybrid", "remote": "Remote"}

@@ -599,6 +599,7 @@ def recent_dismissals(limit: int = 20) -> list[sqlite3.Row]:
             SELECT j.title, c.name AS company, j.dismiss_reason
             FROM jobs j JOIN companies c ON c.id = j.company_id
             WHERE j.status = 'dismissed' AND j.dismiss_reason IS NOT NULL
+              AND j.dismiss_reason NOT IN ('Too late to apply')  -- says nothing about your taste
             ORDER BY j.status_updated_at DESC LIMIT ?
             """,
             (limit,),

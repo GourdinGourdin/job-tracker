@@ -172,3 +172,15 @@ def test_rescore_button_starts_one_background_rescore_only(daily_run, launches):
     # Once it has finished, the offer can come back.
     db.finish_task(scoring.RESCORE_TASK)
     assert scoring.rescore_status() is None
+
+
+def test_too_late_to_apply_is_a_dismiss_reason_the_ai_does_not_learn_from(daily_run):
+    """Missing a deadline says nothing about what you like: keep it out of the prompt."""
+    import ui_common
+    assert "Too late to apply" in ui_common.DISMISS_REASONS
+    daily_run([posting("Late Role"), posting("Sales Role")])
+    with db.connect() as conn:
+        keys = dict(conn.execute("SELECT title, key FROM jobs").fetchall())
+    db.set_status(keys["Late Role"], "dismissed", "Too late to apply")
+    db.set_status(keys["Sales Role"], "dismissed", "Too sales-heavy")
+    assert [r["title"] for r in db.recent_dismissals()] == ["Sales Role"]
