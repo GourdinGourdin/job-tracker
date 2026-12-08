@@ -21,7 +21,7 @@ from datetime import datetime, time, timedelta, timezone
 from locations import parse_location
 from models import Job
 
-from .base import get_json, html_to_text, post_json
+from .base import ABROAD_COUNTRIES, STUDENT_SEARCHES, get_json, html_to_text, post_json
 
 PAGE_SIZE = 20  # the most Workday gives per page
 # Above this many jobs, only European countries are fetched.
@@ -53,20 +53,20 @@ def posted_date(text: str | None, today: datetime | None = None) -> datetime | N
     return today - timedelta(days=int(days.group(1)) + ("+" in text))
 
 
-def _page(url: str, facets: dict, page: int) -> dict:
+def _page(url: str, facets: dict, page: int, words: str = "") -> dict:
     return post_json(url, {"appliedFacets": facets, "limit": PAGE_SIZE,
-                           "offset": page * PAGE_SIZE, "searchText": ""})
+                           "offset": page * PAGE_SIZE, "searchText": words})
 
 
-def _search(url: str, facets: dict, first: dict | None = None) -> list[dict]:
-    """Every job matching these filters, page by page."""
-    first = first or _page(url, facets, 0)
+def _search(url: str, facets: dict, first: dict | None = None, words: str = "") -> list[dict]:
+    """Every job matching these filters (and search words), page by page."""
+    first = first or _page(url, facets, 0, words)
     total = first.get("total") or 0  # Workday only gives the total on the first page
     postings = list(first.get("jobPostings") or [])
     for page in range(1, MAX_PAGES_PER_SEARCH):
         if len(postings) >= total:
             break
-        batch = _page(url, facets, page).get("jobPostings") or []
+        batch = _page(url, facets, page, words).get("jobPostings") or []
         if not batch:
             break
         postings += batch
@@ -83,16 +83,18 @@ def _all_facets(facets: list[dict]):
             yield facet
 
 
-def european_countries(facets: list[dict]) -> tuple[str, list[dict]] | None:
-    """Find the 'country' filter (its name differs between companies) and its
-    European values. None if the site has no country filter."""
+def european_countries(facets: list[dict]) -> tuple[str, list[dict], list[dict]] | None:
+    """Find the 'country' filter (its name differs between companies), its European
+    values, and its US / Canada / Australia values. None if the site has no country filter."""
     for facet in _all_facets(facets):
         values = facet.get("values") or []
         countries = [v for v in values if _is_country(v.get("descriptor"))]
         if len(values) >= 3 and len(countries) >= 0.8 * len(values):
             europe = [v for v in countries
                       if any(p.continent == "EU" for p in parse_location(v["descriptor"]))]
-            return facet["facetParameter"], europe
+            abroad = [v for v in countries
+                      if any(p.country in ABROAD_COUNTRIES for p in parse_location(v["descriptor"]))]
+            return facet["facetParameter"], europe, abroad
     return None
 
 
@@ -113,12 +115,16 @@ def fetch(ats_id: str) -> list[Job]:
 
     europe = european_countries(first.get("facets") or [])
     if (first.get("total") or 0) > LARGE_SITE and europe:
-        parameter, countries = europe
+        parameter, countries, abroad = europe
         by_id: dict[str, dict] = {}
-        for country in countries:
-            for posting in _search(url, {parameter: [country["id"]]}):
+        # Europe: every job. US / Canada / Australia: student searches only.
+        searches = [(country, "") for country in countries]
+        searches += [(country, words) for country in abroad for words in STUDENT_SEARCHES]
+        for country, words in searches:
+            for posting in _search(url, {parameter: [country["id"]]}, words=words):
                 by_id.setdefault(_job_id(posting), posting)
-                countries_of.setdefault(_job_id(posting), []).append(country["descriptor"])
+                if country["descriptor"] not in countries_of.get(_job_id(posting), []):
+                    countries_of.setdefault(_job_id(posting), []).append(country["descriptor"])
         postings = list(by_id.values())
     else:
         postings = _search(url, {}, first)

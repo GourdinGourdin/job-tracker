@@ -1,4 +1,4 @@
-"""Phenom careers sites (e.g. Orange, BCG X), limited to Europe.
+"""Phenom careers sites (e.g. Orange, BCG X), limited to Europe, the US, Canada and Australia.
 
 The company's id is its careers site with its language folder, e.g.
 "orange.jobs/gb/en". To keep only one part of a group, add a filter the
@@ -19,7 +19,7 @@ from urllib.parse import parse_qs
 
 from models import Job
 
-from .base import get_text, in_europe, json_ld_description, normalize_workplace, parse_date, pause, post_json
+from .base import get_text, in_target_area, json_ld_description, normalize_workplace, parse_date, pause, post_json
 
 PAGE_SIZE = 100
 MAX_PAGES = 50  # safety stop
@@ -50,7 +50,7 @@ def fetch(ats_id: str) -> list[Job]:
     site, _, query = ats_id.partition("?")
     filters = {key: values for key, values in parse_qs(query).items()}
     settings, ddo = _site_settings(get_text(f"https://{site}/search-results"))
-    europe = [c for c in _countries(ddo.get("eagerLoadRefineSearch") or {}) if in_europe(c)]
+    europe = [c for c in _countries(ddo.get("eagerLoadRefineSearch") or {}) if in_target_area(c)]
     if europe:
         filters["country"] = europe
 

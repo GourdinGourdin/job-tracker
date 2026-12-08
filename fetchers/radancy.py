@@ -1,4 +1,4 @@
-"""Radancy (TalentBrew) careers sites (e.g. L'Oréal, Vinci), limited to Europe.
+"""Radancy (TalentBrew) careers sites (e.g. L'Oréal, Vinci), limited to Europe, the US, Canada and Australia.
 
 The company's id is its careers site with its language folder, e.g.
 "careers.loreal.com/en".
@@ -17,7 +17,7 @@ import re
 
 from models import Job
 
-from .base import get_json, get_text, in_europe, json_ld_description, pause
+from .base import get_json, get_text, in_target_area, json_ld_description, pause
 
 PAGE_SIZE = 100
 MAX_PAGES = 100  # safety stop
@@ -36,7 +36,7 @@ def european_countries(filters_html: str) -> list[str]:
     """The ids of the European countries in the site's country filter."""
     found = re.findall(r'data-facet-type="' + COUNTRY_FILTER + r'" data-id="(\d+)"[^>]*data-display="([^"]*)"',
                        filters_html)
-    return [country_id for country_id, name in found if in_europe(html.unescape(name))]
+    return [country_id for country_id, name in found if in_target_area(html.unescape(name))]
 
 
 def parse_results(results_html: str, site: str) -> list[Job]:

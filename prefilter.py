@@ -27,7 +27,7 @@ SENIOR = re.compile(
 # e.g. "Intern - Lead Generation" is kept.
 ENTRY = re.compile(
     r"\b(intern|internship|stage|stagiaire|graduate|new grad|junior|jr\.?|entry[- ]level|"
-    r"v\.?i\.?e|early career)\b",
+    r"v\.?i\.?e|early career|university grad|rotational program|rotational programme)\b",
     re.IGNORECASE,
 )
 
@@ -86,6 +86,12 @@ VIE_OR_GRADUATE_TEXT = re.compile(
 )
 
 
+def is_vie(title: str, description: str | None = None) -> bool:
+    """A VIE (the French international volunteer programme): kept in any country."""
+    return bool(re.search(r"\bv\.?i\.?e\b|volontariat international", title, re.IGNORECASE)
+                or (description and re.search(r"\bV\.?I\.?E\b|(?i:volontariat international)", description)))
+
+
 def is_vie_or_graduate(title: str, description: str | None = None) -> bool:
     return bool(VIE_OR_GRADUATE_TITLE.search(title)
                 or (description and VIE_OR_GRADUATE_TEXT.search(description)))
@@ -98,19 +104,24 @@ def outside_europe(location: str | None) -> bool:
     return bool(places) and not any(p.continent == "EU" for p in places)
 
 
-def outside_paris_and_london(location: str | None) -> bool:
-    """True only when every recognised place is a city outside the Paris region
-    (Île-de-France) and London. Vague places ("France", "Remote", "EMEA",
-    "United Kingdom" alone) are kept: they may well be in Paris."""
+# Decisions 2026-12-08: Paris region and London for any role; Switzerland, the US,
+# Canada and Australia for entry programmes only (graduate, new grad, internships...).
+ABROAD_COUNTRIES = {"CH", "US", "CA", "AU"}
+
+
+def target_area(location: str | None) -> str:
+    """'home' (Paris region or London), 'abroad' (Switzerland, US, Canada, Australia),
+    'vague' (no place, or only a country/continent that may hide Paris), or 'out'."""
     places = parse_location(location)
     if not places:
-        return False
-    for p in places:
-        if p.region == "Île-de-France" or p.city == "london":
-            return False
-        if p.city is None and p.country in (None, "FR", "GB"):
-            return False  # too vague to tell
-    return True
+        return "vague"
+    if any(p.region == "Île-de-France" or p.city == "london" for p in places):
+        return "home"
+    if any(p.city is None and p.country in (None, "FR", "GB") for p in places):
+        return "vague"
+    if any(p.country in ABROAD_COUNTRIES for p in places):
+        return "abroad"
+    return "out"
 
 
 def in_us(location: str | None) -> bool:
@@ -238,15 +249,15 @@ def filter_reason(title: str, location: str | None = None, description: str | No
     title_for_seniority = NOT_SENIOR_PHRASES.sub(" ", title)
     if SENIOR.search(title_for_seniority) and not ENTRY.search(title):
         return "senior title"
-    if (outside_europe(location) and not is_vie_or_graduate(title, description)
-            and not (starred and in_us(location))):
-        return "outside Europe"
     years = years_asked(description)
     if years is not None and years >= MIN_YEARS_ASKED and not ENTRY.search(title):
         return f"asks for {years}+ years of experience"
-    if (outside_paris_and_london(location) and not is_vie_or_graduate(title, description)
-            and not (starred and in_us(location))):
-        return "outside Paris and London"
+    where = target_area(location)
+    starred_us = starred and in_us(location)  # a starred company's US jobs: every role
+    if where == "out" and not is_vie(title, description) and not starred_us:
+        return "outside the target countries"
+    if where == "abroad" and not (ENTRY.search(title) or is_vie_or_graduate(title, description) or starred_us):
+        return "outside Paris and London: only graduate programmes and internships"
     language = other_language_required(title, description)
     if language:
         return f"requires {language}"

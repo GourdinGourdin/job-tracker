@@ -28,7 +28,7 @@ def company(ats, ats_id, name="Big Co"):
 def broad_rules(monkeypatch):
     """The sample pages hold engineering jobs across Europe: keep them, so these
     tests stay about reading each site (the rules are tested in test_daily_run.py)."""
-    monkeypatch.setattr(prefilter, "outside_paris_and_london", lambda location: False)
+    monkeypatch.setattr(prefilter, "target_area", lambda location: "home")
     monkeypatch.setattr(prefilter, "ENGINEERING", re.compile(r"(?!x)x"))
 
 
@@ -71,8 +71,11 @@ def workday_large_site(request):
         return "workday_job_detail.json"
     body = json.loads(request.content)
     country = body["appliedFacets"].get("locationHierarchy1", [None])[0]
-    return {None: "workday_large_first_page.json", WORKDAY_FRANCE: "workday_large_france.json",
-            WORKDAY_GERMANY: "workday_large_germany.json"}[country]
+    pages = {None: "workday_large_first_page.json", WORKDAY_FRANCE: "workday_large_france.json",
+             WORKDAY_GERMANY: "workday_large_germany.json"}
+    if country in pages:
+        return pages[country]
+    return httpx.Response(200, json={"total": 0, "jobPostings": []})  # US student searches: nothing
 
 
 def test_workday_large_site_is_read_one_european_country_at_a_time(daily_run, site):
@@ -80,9 +83,15 @@ def test_workday_large_site_is_read_one_european_country_at_a_time(daily_run, si
     result = daily_run(None, feed=FETCHERS["workday"],
                        company=company("workday", "nvidia/wd5/NVIDIAExternalCareerSite", "NVIDIA"))
 
-    searched = [json.loads(r.content)["appliedFacets"] for r in requests if r.method == "POST"]
-    # One look at the whole site, then France and Germany only (not the US, India, Israel).
-    assert searched == [{}, {"locationHierarchy1": [WORKDAY_FRANCE]}, {"locationHierarchy1": [WORKDAY_GERMANY]}]
+    searched = [json.loads(r.content) for r in requests if r.method == "POST"]
+    # One look at the whole site, then every job in France and Germany (not India, Israel)...
+    assert [s["appliedFacets"] for s in searched[:3]] == [
+        {}, {"locationHierarchy1": [WORKDAY_FRANCE]}, {"locationHierarchy1": [WORKDAY_GERMANY]}]
+    assert all(s["searchText"] == "" for s in searched[:3])
+    # ...and in the US only the student searches.
+    us = searched[3:]
+    assert [s["searchText"] for s in us] == base.STUDENT_SEARCHES
+    assert len({str(s["appliedFacets"]) for s in us}) == 1
     assert result.stats["jobs_seen"] == 3
 
     architect = result.job("Solutions Architect, AI Factories")
@@ -172,14 +181,17 @@ def test_teamtailor_rss_feed(daily_run, site):
 
 # ------------------------------------------------------------------- Amazon
 
-def test_amazon_asks_for_european_countries_only(daily_run, site):
+def test_amazon_reads_europe_and_only_student_searches_in_the_us_canada_australia(daily_run, site):
     requests = site(lambda request: "amazon_search.json")
     result = daily_run(None, feed=FETCHERS["amazon"], company=company("amazon", "amazon.jobs", "Amazon"))
 
-    assert len(requests) == 1  # 2 jobs: one page
+    assert len(requests) == 1 + len(base.STUDENT_SEARCHES)  # 2 jobs: one page per search
     countries = requests[0].url.params.get_list("normalized_country_code[]")
-    assert "FRA" in countries and "GBR" in countries and "USA" not in countries
-    assert countries == amazon.EUROPE
+    assert countries == amazon.EUROPE and "base_query" not in requests[0].url.params
+    for request, words in zip(requests[1:], base.STUDENT_SEARCHES):
+        assert request.url.params.get_list("normalized_country_code[]") == ["USA", "CAN", "AUS"]
+        assert request.url.params["base_query"] == words
+    assert result.stats["jobs_seen"] == 2  # the same jobs found again count once
     job = result.job("Solutions Architect, AWS Startups")
     assert job["location"] == "FR, Paris"
     assert job["url"] == "https://www.amazon.jobs/en/jobs/10610001/solutions-architect-aws-startups"
@@ -191,6 +203,7 @@ def test_amazon_asks_for_european_countries_only(daily_run, site):
 
 def test_microsoft_searches_each_country_and_retries_when_rate_limited(daily_run, site, monkeypatch):
     monkeypatch.setattr(microsoft, "EUROPE", ["France", "Germany"])
+    monkeypatch.setattr(microsoft, "ABROAD", [])  # student searches: tested with Amazon and Workday
     monkeypatch.setattr(prefilter, "MAX_AGE_DAYS", 100_000)  # the sample's dates are fixed
     rate_limited = []
 
@@ -241,8 +254,8 @@ def test_phenom_asks_for_european_countries_and_the_chosen_company(daily_run, si
     assert str(requests[0].url) == "https://careers.bcg.com/global/en/search-results"
     searches = [json.loads(r.content) for r in requests if r.method == "POST"]
     assert [s["from"] for s in searches] == [0, 2]
-    # Only the European countries listed on the page, and only BCG X.
-    assert searches[0]["selected_fields"] == {"company": ["BCG X"], "country": ["France", "Germany"]}
+    # Only the European countries (and the US, Canada, Australia) listed on the page, and only BCG X.
+    assert searches[0]["selected_fields"] == {"company": ["BCG X"], "country": ["France", "Germany", "United States"]}
     assert searches[0]["lang"] == "en_global" and searches[0]["pageId"] == "page15"
     assert result.stats["jobs_seen"] == 3
 
@@ -276,7 +289,7 @@ def test_radancy_reads_the_country_filter_then_european_jobs_page_by_page(daily_
     searches = [r.url.params for r in requests if r.url.path == "/en/search-jobs/results"]
     assert len(searches) == 3  # the filters, then pages 1 and 2
     countries = [v for k, v in searches[1].multi_items() if k.endswith("].ID")]
-    assert countries == ["3017382", "2921044"]  # France and Germany, not the US or Japan
+    assert countries == ["3017382", "2921044", "6252001"]  # France, Germany and the US, not Japan
     assert searches[1]["RecordsPerPage"] == str(radancy.PAGE_SIZE)
     assert [s["CurrentPage"] for s in searches[1:]] == ["1", "2"]
     assert result.stats["jobs_seen"] == 3

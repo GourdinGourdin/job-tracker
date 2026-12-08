@@ -114,6 +114,33 @@ companies:
   - {id: bcg-x, name: BCG X, category: corporate, ats: phenom, ats_id: "careers.bcg.com/global/en?company=BCG X", careers_url: "https://careers.bcg.com/", domain: bcg.com}
   - {id: quantumblack, name: QuantumBlack (McKinsey), category: corporate, ats: manual, careers_url: "https://www.mckinsey.com/careers", domain: mckinsey.com}
 
+  # ------------------------------------------------ Robotics (added 2026-12-08)
+  - {id: figure-ai, name: Figure AI, category: scaleup, ats: greenhouse, ats_id: figureai, careers_url: "https://www.figure.ai/careers", domain: figure.ai}
+  - {id: physical-intelligence, name: Physical Intelligence, category: scaleup, ats: ashby, ats_id: physicalintelligence, careers_url: "https://www.physicalintelligence.company/", domain: physicalintelligence.company}
+  - {id: 1x, name: 1X, category: scaleup, ats: ashby, ats_id: 1x, careers_url: "https://www.1x.tech/careers", domain: 1x.tech}
+  - {id: wayve, name: Wayve, category: scaleup, ats: ashby, ats_id: wayve, careers_url: "https://wayve.ai/careers/", domain: wayve.ai}
+  - {id: anybotics, name: ANYbotics, category: scaleup, ats: lever, ats_id: anybotics, careers_url: "https://www.anybotics.com/careers/", domain: anybotics.com}
+  - {id: exotec, name: Exotec, category: scaleup, ats: workable, ats_id: exotec, careers_url: "https://apply.workable.com/exotec/", domain: exotec.com}
+  - {id: agility-robotics, name: Agility Robotics, category: scaleup, ats: greenhouse, ats_id: agilityrobotics, careers_url: "https://www.agilityrobotics.com/careers", domain: agilityrobotics.com}
+  - {id: apptronik, name: Apptronik, category: scaleup, ats: greenhouse, ats_id: apptronik, careers_url: "https://apptronik.com/careers", domain: apptronik.com}
+  - {id: zipline, name: Zipline, category: scaleup, ats: greenhouse, ats_id: flyzipline, careers_url: "https://www.flyzipline.com/careers", domain: flyzipline.com}
+  - {id: waymo, name: Waymo, category: bigtech, ats: greenhouse, ats_id: waymo, careers_url: "https://careers.withwaymo.com/", domain: waymo.com}
+  - {id: anduril, name: Anduril, category: bigtech, ats: greenhouse, ats_id: andurilindustries, careers_url: "https://www.anduril.com/careers", domain: anduril.com}
+  - {id: wandercraft, name: Wandercraft, category: scaleup, ats: manual, careers_url: "https://www.wandercraft.eu/careers", domain: wandercraft.eu}  # no public feed found
+
+  # ------------------------- Big startups with graduate programmes (added 2026-12-08)
+  - {id: ramp, name: Ramp, category: scaleup, ats: ashby, ats_id: ramp, careers_url: "https://ramp.com/careers", domain: ramp.com}
+  - {id: brex, name: Brex, category: scaleup, ats: greenhouse, ats_id: brex, careers_url: "https://www.brex.com/careers", domain: brex.com}
+  - {id: coinbase, name: Coinbase, category: bigtech, ats: greenhouse, ats_id: coinbase, careers_url: "https://www.coinbase.com/careers", domain: coinbase.com}
+  - {id: robinhood, name: Robinhood, category: scaleup, ats: greenhouse, ats_id: robinhood, careers_url: "https://careers.robinhood.com/", domain: robinhood.com}
+  - {id: deliveroo, name: Deliveroo, category: scaleup, ats: greenhouse, ats_id: deliveroo, careers_url: "https://careers.deliveroo.co.uk/", domain: deliveroo.co.uk}
+  - {id: duolingo, name: Duolingo, category: scaleup, ats: greenhouse, ats_id: duolingo, careers_url: "https://careers.duolingo.com/", domain: duolingo.com}
+  - {id: monzo, name: Monzo, category: scaleup, ats: greenhouse, ats_id: monzo, careers_url: "https://monzo.com/careers", domain: monzo.com}
+  - {id: airwallex, name: Airwallex, category: scaleup, ats: ashby, ats_id: airwallex, careers_url: "https://careers.airwallex.com/", domain: airwallex.com}
+  - {id: wealthsimple, name: Wealthsimple, category: scaleup, ats: ashby, ats_id: wealthsimple, careers_url: "https://www.wealthsimple.com/careers", domain: wealthsimple.com}
+  - {id: canva, name: Canva, category: scaleup, ats: manual, careers_url: "https://www.lifeatcanva.com/en/jobs/", domain: canva.com}  # Australian graduate programme; no supported feed
+  - {id: atlassian, name: Atlassian, category: bigtech, ats: manual, careers_url: "https://www.atlassian.com/company/careers/graduates", domain: atlassian.com}  # graduate programme; no supported feed
+
   # ------------------------------------------------------- Funds (AI / tech)
   - {id: partech, name: Partech, category: fund, ats: manual, careers_url: "https://www.partechpartners.com/", domain: partechpartners.com}
   - {id: eurazeo, name: Eurazeo, category: fund, ats: manual, careers_url: "https://www.eurazeo.com/en", domain: eurazeo.com}

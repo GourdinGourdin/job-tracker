@@ -60,6 +60,23 @@ def in_europe(place: str | None) -> bool:
     return any(p.continent == "EU" for p in parse_location(place))
 
 
+# Outside Europe, only these countries are read (decision 2026-12-08), and only their
+# entry programmes count (see prefilter.target_area).
+ABROAD_COUNTRIES = {"US", "CA", "AU"}
+# On huge sites (Amazon, Microsoft, Workday), these countries are searched with these
+# words only, instead of reading thousands of jobs.
+STUDENT_SEARCHES = ["intern", "graduate", "new grad", "university", "early career"]
+
+
+def in_target_area(place: str | None) -> bool:
+    """Europe, or the United States, Canada or Australia."""
+    return any(p.continent == "EU" or p.country in ABROAD_COUNTRIES for p in parse_location(place))
+
+
+def is_abroad_country(place: str | None) -> bool:
+    return any(p.country in ABROAD_COUNTRIES for p in parse_location(place))
+
+
 def json_ld_description(page: str) -> str:
     """The description of a job page's 'JobPosting' block: the standard
     (schema.org) summary many careers sites add for search engines."""

@@ -48,13 +48,14 @@ def test_work_study_is_cut(daily_run):
     assert not kept(result, "Alternance - Data Analyst")
 
 
-def test_outside_europe_is_cut_but_vie_and_graduate_programmes_are_kept(daily_run):
+def test_us_keeps_graduate_programmes_and_vie_is_kept_anywhere(daily_run):
     result = daily_run([
         posting("Solutions Engineer", location="New York, NY"),
         posting("VIE - Business Analyst", location="Singapore"),
         posting("Graduate Programme - Strategy", location="New York, NY"),
     ])
-    assert result.job("Solutions Engineer")["filtered_reason"] == "outside Europe"
+    assert (result.job("Solutions Engineer")["filtered_reason"]
+            == "outside Paris and London: only graduate programmes and internships")
     assert kept(result, "VIE - Business Analyst")
     assert kept(result, "Graduate Programme - Strategy")
 
@@ -67,13 +68,13 @@ def test_us_jobs_are_kept_at_a_starred_company(daily_run):
     assert kept(result, "Solutions Engineer")
     assert result.job("Solutions Engineer")["fit_score"] is not None
     # Only the US gets the starred exception.
-    assert result.job("Business Analyst")["filtered_reason"] == "outside Europe"
+    assert result.job("Business Analyst")["filtered_reason"] == "outside the target countries"
 
 
 def test_starring_a_company_restores_its_cut_us_jobs(daily_run):
     us_job = posting("Solutions Engineer", location="San Francisco, CA")
     result = daily_run([us_job])
-    assert result.job("Solutions Engineer")["filtered_reason"] == "outside Europe"
+    assert result.job("Solutions Engineer")["filtered_reason"] is not None
 
     db.update_company_flags(COMPANY.id, starred=True, active=True)
     assert refilter.refilter()["restored"] == 1
@@ -480,8 +481,8 @@ def test_only_paris_region_and_london_jobs_are_kept(daily_run):
     kept = {j.title for j in jobs if result.job(j.title)["filtered_reason"] is None}
     assert kept == {"Paris Role", "Nanterre Role", "La Defense Role", "France Role", "London Role", "Remote Role",
                     "Paris or Berlin Role", "Lyon or Paris Role", "VIE Business Analyst"}
-    assert result.job("Lyon Role")["filtered_reason"] == "outside Paris and London"
-    assert result.job("Munich Role")["filtered_reason"] == "outside Paris and London"
+    assert result.job("Lyon Role")["filtered_reason"] == "outside the target countries"
+    assert result.job("Munich Role")["filtered_reason"] == "outside the target countries"
 
 
 def test_experience_is_checked_when_the_description_arrives_just_before_scoring(daily_run, monkeypatch):
@@ -507,3 +508,23 @@ def test_jobs_of_a_company_you_stopped_following_leave_triage(daily_run):
     db.update_company_flags(COMPANY.id, starred=False, active=False)
     refilter.refilter()
     assert result.job("Strategy Intern")["filtered_reason"] == "company not followed"
+
+
+def test_switzerland_us_canada_australia_keep_only_graduate_programmes_and_internships(daily_run):
+    """Decision 2026-12-08: also Switzerland, the US, Canada and Australia, but there only
+    entry programmes (graduate, new grad, internships, VIE, junior). Paris and London as before."""
+    jobs = [posting("Business Operations Associate", location="San Francisco, CA"),
+            posting("New Grad Program - Strategy", location="New York, NY"),
+            posting("Graduate Programme 2027 - Business", location="Sydney, Australia"),
+            posting("Strategy Intern", location="Toronto, Canada"),
+            posting("Junior Product Analyst", location="Zurich, Switzerland"),
+            posting("Product Operations Lead Associate", location="Zurich, Switzerland"),
+            posting("Graduate Programme - Tokyo", location="Tokyo, Japan"),
+            posting("Business Operations Associate - Paris", location="Paris, France")]
+    result = daily_run(jobs)
+    kept = {j.title for j in jobs if result.job(j.title)["filtered_reason"] is None}
+    assert kept == {"New Grad Program - Strategy", "Graduate Programme 2027 - Business", "Strategy Intern",
+                    "Junior Product Analyst", "Business Operations Associate - Paris"}
+    assert (result.job("Business Operations Associate")["filtered_reason"]
+            == "outside Paris and London: only graduate programmes and internships")
+    assert result.job("Graduate Programme - Tokyo")["filtered_reason"] == "outside the target countries"

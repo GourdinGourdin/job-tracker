@@ -1,4 +1,4 @@
-"""Avature careers sites (e.g. TotalEnergies), limited to Europe.
+"""Avature careers sites (e.g. TotalEnergies), limited to Europe, the US, Canada and Australia.
 
 The company's id is its careers portal, e.g. "jobs.totalenergies.com/en_US/careers"
 (TotalEnergies' Avature site, totalenergies.avature.net, sends you there).
@@ -18,7 +18,7 @@ from datetime import datetime, timedelta, timezone
 
 from models import Job
 
-from .base import get_text, html_to_text, in_europe, pause
+from .base import get_text, html_to_text, in_target_area, pause
 
 PAGE_SIZE = 20  # the most the site gives per page
 MAX_PAGES = 60  # safety stop
@@ -66,7 +66,7 @@ def fetch(portal: str) -> list[Job]:
                                     params={"jobRecordsPerPage": PAGE_SIZE, "jobOffset": page * PAGE_SIZE}))
         for job, country in batch:
             recent = job.posted_at is None or job.posted_at >= oldest
-            if recent and in_europe(country):
+            if recent and in_target_area(country):
                 jobs.setdefault(job.ats_job_id, job)
         dates = [job.posted_at for job, _ in batch if job.posted_at]
         if not batch or (dates and max(dates) < oldest):

@@ -1,4 +1,4 @@
-"""Revolut's own careers site, limited to Europe.
+"""Revolut's own careers site, limited to Europe, the US, Canada and Australia.
 
 The company's id is not used (Revolut has one site): "revolut.com".
 https://www.revolut.com/careers/ is a Next.js page: every open position is in
@@ -12,7 +12,7 @@ import re
 
 from models import Job
 
-from .base import get_text, html_to_text, in_europe, next_data, pause
+from .base import get_text, html_to_text, in_target_area, next_data, pause
 
 CAREERS = "https://www.revolut.com/careers"
 
@@ -40,7 +40,7 @@ def parse_positions(page: str) -> list[Job]:
     jobs = []
     for item in positions:
         locations = item.get("locations") or []
-        if not any(in_europe(place.get("country")) for place in locations):
+        if not any(in_target_area(place.get("country")) for place in locations):
             continue
         jobs.append(Job(
             ats_job_id=item["id"],

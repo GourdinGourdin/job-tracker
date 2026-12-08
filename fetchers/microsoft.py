@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 
 from models import Job
 
-from .base import get_json, html_to_text, normalize_workplace
+from .base import STUDENT_SEARCHES, get_json, html_to_text, normalize_workplace
 
 API = "https://apply.careers.microsoft.com/api/pcsx"
 PAGE_SIZE = 10  # the most the site gives per page
@@ -24,6 +24,8 @@ SECONDS_BETWEEN_PAGES = 2
 EUROPE = ["France", "United Kingdom", "Ireland", "Germany", "Netherlands", "Belgium", "Luxembourg",
           "Switzerland", "Spain", "Italy", "Portugal", "Austria", "Sweden", "Denmark", "Norway",
           "Finland", "Poland", "Czech Republic", "Romania", "Greece"]
+# The US, Canada and Australia: searched with student words only.
+ABROAD = ["United States", "Canada", "Australia"]
 
 
 def _pause() -> None:
@@ -32,10 +34,12 @@ def _pause() -> None:
 
 def fetch(domain: str) -> list[Job]:
     by_id: dict[str, Job] = {}
-    for country in EUROPE:
+    searches = [(country, "") for country in EUROPE]
+    searches += [(country, words) for country in ABROAD for words in STUDENT_SEARCHES]
+    for country, words in searches:
         for page in range(MAX_PAGES_PER_COUNTRY):
             _pause()
-            data = get_json(f"{API}/search", params={"domain": domain, "query": "", "location": country,
+            data = get_json(f"{API}/search", params={"domain": domain, "query": words, "location": country,
                                                     "start": page * PAGE_SIZE, "num": PAGE_SIZE})["data"]
             batch = data.get("positions") or []
             for item in batch:
