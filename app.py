@@ -18,9 +18,9 @@ import streamlit as st
 import db
 from fetchers import FETCHERS
 from models import Company
-from ui_common import (CATEGORIES, FITS_START_HELP, THEMES, apply_theme, below_shelf, current_theme, fits_start,
-                       header_counts, inject_css, load_jobs, merge_groups, search_jobs, set_theme, snoozed,
-                       triage_order, triage_queue, triage_summary)
+from ui_common import (CATEGORIES, FITS_START_HELP, LOGO_MARK, THEMES, apply_theme, below_shelf, current_theme,
+                       fits_start, header_counts, inject_css, load_jobs, merge_groups, search_jobs, set_demo,
+                       set_theme, snoozed, sync_demo_mode, triage_order, triage_queue, triage_summary)
 from ui_companies import (HEALTH_COLUMNS, HEALTH_READ_ONLY, health_table, manual_check_list, manual_companies,
                           to_check_button)
 from ui_add import add_job_popover, show_added_job
@@ -30,10 +30,12 @@ from ui_split import split_view, undo_bar
 from ui_status import last_update_html
 from ui_weekly import render_weekly_card
 
-st.set_page_config(page_title="Job Tracker", page_icon="🎯", layout="wide")
+st.set_page_config(page_title="Shortlist", page_icon=str(Path(__file__).parent / "assets" / "shortlist-mark.svg"),
+                   layout="wide")
 db.init_db()
 apply_theme()
 inject_css()
+demo = sync_demo_mode()  # Settings switch or ?demo=1: hides private details on a big screen
 if "toast" in st.session_state:  # set by an action during the previous click
     st.toast(st.session_state.pop("toast"), icon=":material/check:")
 
@@ -63,7 +65,8 @@ pills = "".join(f'<div class="stat{" accent" if i == 0 else ""}"><b>{value:,}</b
 scoring_note = f" · {to_score:,} jobs waiting for a score" if to_score else ""
 with st.container(horizontal=True, vertical_alignment="bottom", gap="small", key="header_row"):
     st.markdown(
-        f'<div class="app-header"><div><div class="app-title">🎯 Job Tracker</div>'
+        f'<div class="app-header"><div><div class="app-title">{LOGO_MARK}Shortlist'
+        + ('<span class="demo-pill">Demo mode</span>' if demo else "") + '</div>'
         f'<div class="app-sub">{last_update_html(db.last_finished_run())} · {sum(c['ats'] != 'imported' for c in db.active_companies())} companies watched{scoring_note}</div></div>'
         f'<div class="stats">{pills}</div></div>',
         unsafe_allow_html=True,
@@ -92,9 +95,9 @@ def update_jobs_button(key: str):
 
 
 def caught_up():
-    st.markdown(f'<div class="empty"><div class="empty-big">All caught up ✓</div>'
-                f'<div>{fetched_ago(last_run)}. The next update runs automatically tomorrow at 07:30.</div></div>',
-                unsafe_allow_html=True)
+    st.markdown(f'<div class="empty"><div class="empty-icon">✓</div><div><div class="empty-big">You’re all caught up</div>'
+                f'<div class="empty-sub">{fetched_ago(last_run)}. The next update runs automatically tomorrow at 07:30.'
+                '</div></div></div>', unsafe_allow_html=True)
     with st.container(horizontal=True, gap="small"):
         update_jobs_button("update_caught_up")
         add_job_popover("caught_up")
@@ -172,9 +175,9 @@ if tab_triage.open:
             if found.empty and not query.strip():
                 caught_up()
             elif found.empty:
-                st.markdown(f'<div class="empty"><div class="empty-big">No job matches “{query.strip()}”</div>'
-                            "Try fewer or shorter words. Every word must appear in the title, company, "
-                            "place or description.</div>", unsafe_allow_html=True)
+                st.markdown(f'<div class="empty"><div><div class="empty-big">No job matches “{query.strip()}”</div>'
+                            '<div class="empty-sub">Try fewer or shorter words. Every word must appear in the title, '
+                            "company, place or description.</div></div></div>", unsafe_allow_html=True)
             else:
                 if left == 0 and not query.strip():
                     caught_up()
@@ -201,6 +204,13 @@ if tab_settings.open:
             st.segmented_control("Theme", list(THEMES), default=current_theme(), key="theme_choice",
                                  label_visibility="collapsed", on_change=lambda: set_theme(st.session_state.theme_choice),
                                  help="Remembered on this Mac, even after a restart.")
+            st.space("small")
+            st.session_state.demo_switch = demo  # follows ?demo=1 too
+            st.toggle("Demo mode", key="demo_switch", on_change=lambda: set_demo(st.session_state.demo_switch),
+                      help="For showing Shortlist on a big screen: hides your notes, contacts, follow-ups, "
+                           "application details and kits, and your profile. Jobs, scores and the AI's reasons "
+                           "stay. Remembered until you switch it off. Opening the address with ?demo=1 at the end "
+                           "turns it on too.")
         tab_profile, tab_companies = st.tabs([":material/person: Profile & scoring", ":material/apartment: Companies"])
 
     with tab_companies:
@@ -270,36 +280,41 @@ if tab_settings.open:
         left, right = st.columns(2)
 
         with left:
-            st.subheader("Your profile")
-            st.caption("The AI reads these to score each job. With the local model (default) "
-                       "they never leave this Mac.")
-            PROFILE_DIR.mkdir(parents=True, exist_ok=True)
-            cv_path = PROFILE_DIR / "cv.pdf"
-            if cv_path.exists():
-                st.write(f"CV on file, uploaded {datetime.fromtimestamp(cv_path.stat().st_mtime):%d %b %Y}.")
-            uploaded = st.file_uploader("Upload your CV (PDF)", type="pdf")
-            if uploaded is not None:
-                cv_path.write_bytes(uploaded.getvalue())
-                st.success("CV saved.")
-
-            brief_path = PROFILE_DIR / "brief.md"
-            brief = st.text_area(
-                "Your brief: what you want and don't want (5 to 10 lines)",
-                value=brief_path.read_text() if brief_path.exists() else "",
-                height=220,
-                placeholder="e.g. I want roles mixing business and AI: solutions, deployment, strategy & ops, "
-                            "AI product. I enjoy... I don't want pure sales, pure software engineering...",
-            )
-            if st.button("Save brief"):
-                brief_path.write_text(brief)
-                st.success("Brief saved.")
-
-            dismissed = all_jobs[all_jobs["status"] == "dismissed"].sort_values("first_seen", ascending=False)
-            st.subheader("Recent dismissals")
-            if dismissed.empty:
-                st.caption("None yet. The last 20 reasons will guide the AI scoring.")
+            if demo:
+                st.subheader("Your profile")
+                st.markdown('<div class="demo-note">Hidden in demo mode: your CV, your brief and your recent '
+                            'dismissals. Switch demo mode off above to see them.</div>', unsafe_allow_html=True)
             else:
-                st.dataframe(dismissed[["title", "company", "dismiss_reason"]].head(20), hide_index=True, width="stretch")
+                st.subheader("Your profile")
+                st.caption("The AI reads these to score each job. With the local model (default) "
+                           "they never leave this Mac.")
+                PROFILE_DIR.mkdir(parents=True, exist_ok=True)
+                cv_path = PROFILE_DIR / "cv.pdf"
+                if cv_path.exists():
+                    st.write(f"CV on file, uploaded {datetime.fromtimestamp(cv_path.stat().st_mtime):%d %b %Y}.")
+                uploaded = st.file_uploader("Upload your CV (PDF)", type="pdf")
+                if uploaded is not None:
+                    cv_path.write_bytes(uploaded.getvalue())
+                    st.success("CV saved.")
+
+                brief_path = PROFILE_DIR / "brief.md"
+                brief = st.text_area(
+                    "Your brief: what you want and don't want (5 to 10 lines)",
+                    value=brief_path.read_text() if brief_path.exists() else "",
+                    height=220,
+                    placeholder="e.g. I want roles mixing business and AI: solutions, deployment, strategy & ops, "
+                                "AI product. I enjoy... I don't want pure sales, pure software engineering...",
+                )
+                if st.button("Save brief"):
+                    brief_path.write_text(brief)
+                    st.success("Brief saved.")
+
+                dismissed = all_jobs[all_jobs["status"] == "dismissed"].sort_values("first_seen", ascending=False)
+                st.subheader("Recent dismissals")
+                if dismissed.empty:
+                    st.caption("None yet. The last 20 reasons will guide the AI scoring.")
+                else:
+                    st.dataframe(dismissed[["title", "company", "dismiss_reason"]].head(20), hide_index=True, width="stretch")
 
         with right:
             st.subheader("Update jobs")
