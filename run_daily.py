@@ -21,6 +21,7 @@ Steps:
 import argparse
 import re
 import subprocess
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime, timedelta, timezone
@@ -42,6 +43,9 @@ SCORING_MINUTES_PER_RUN = 60
 # If the Mac is half-asleep at 07:30, the network drops and many sites fail.
 # Failed companies are tried again after these waits (in seconds).
 RETRY_WAITS = [30, 120, 300, 600]
+# How many sites are read at the same time (each site also has its own limit:
+# see HOST_LIMITS in fetchers/base.py).
+SITES_AT_ONCE = 16
 # A notification is shown for new jobs that pass every rule and score at least this.
 NOTIFY_MIN_SCORE = 80
 # Notification titles start with the product's name.
@@ -220,55 +224,64 @@ def run(log=print) -> dict:
     stats = {"companies_ok": 0, "companies_failed": 0, "jobs_seen": 0, "jobs_new": 0, "jobs_closed": 0}
     lines: list[str] = []
 
+    note_lock = threading.Lock()  # sites report from several threads at once
+
     def note(message: str) -> None:
-        lines.append(message)
-        log(message)
+        with note_lock:
+            lines.append(message)
+            log(message)
 
     companies = [c for c in db.active_companies() if c["ats"] in FETCHERS]
+    sites_at_once = threading.Semaphore(SITES_AT_ONCE)
 
-    def fetch_all(batch, last_try):
-        failed = []
-        # Downloading is slow and mostly waiting, so we ask 8 sites at the same time.
-        with ThreadPoolExecutor(max_workers=8) as pool:
-            futures = {pool.submit(fetch_one, c): c for c in batch}
-            for future in as_completed(futures):
-                company = futures[future]
+    def fetch_with_retries(company):
+        """One company's postings, tried again after each of RETRY_WAITS if it fails.
+        Each site waits on its own, so a slow site (Microsoft) never holds up the
+        retries of the others. Returns (jobs, None), or (None, the last error)."""
+        for wait in [*RETRY_WAITS, None]:
+            with sites_at_once:  # not held while waiting to retry
                 try:
-                    jobs = future.result()
+                    return fetch_one(company), None
                 except Exception as error:  # one broken site must not stop the run
-                    failed.append(company)
-                    if last_try:
-                        db.record_fetch_result(company["id"], ok=False, error=str(error))
-                        stats["companies_failed"] += 1
-                    note(f"FAILED  {company['name']}: {error}" + ("" if last_try else " (will retry)"))
-                    continue
+                    failure = error
+            if wait is None:
+                return None, failure
+            note(f"FAILED  {company['name']}: {failure} (will retry in {wait} seconds)")
+            time.sleep(wait)
 
-                seen = len(jobs)
-                keywords = title_keywords.get(company["id"])
-                if keywords:  # huge feeds: drop unrelated jobs before they reach the database
-                    jobs = [job for job in jobs if title_matches(job.title, keywords)]
-                fetched = [(job, filter_reason(job.title, job.location, job.description, job.posted_at,
-                                                  starred=bool(company["starred"]), category=company["category"]))
-                           for job in jobs]
-                new, closed = db.save_fetched_jobs(company["id"], fetched)
-                db.record_fetch_result(company["id"], ok=True)
-                kept = sum(1 for _, reason in fetched if reason is None)
-                stats["companies_ok"] += 1
-                stats["jobs_seen"] += seen
-                stats["jobs_new"] += new
-                stats["jobs_closed"] += closed
-                note(f"ok      {company['name']}: {seen} jobs"
-                     + (f", {len(jobs)} match its title keywords" if keywords else "")
-                     + f" ({kept} kept), {new} new, {closed} closed")
-        return failed
+    failed = []
+    # Downloading is mostly waiting, so many sites are read at the same time
+    # (fetchers/base.py limits how many requests each site gets at once).
+    # The database is written here, in one thread, as each site finishes.
+    with ThreadPoolExecutor(max_workers=max(len(companies), 1)) as pool:
+        futures = {pool.submit(fetch_with_retries, c): c for c in companies}
+        for future in as_completed(futures):
+            company = futures[future]
+            jobs, error = future.result()
+            if error is not None:  # only the last try counts as a failure
+                failed.append(company)
+                db.record_fetch_result(company["id"], ok=False, error=str(error))
+                stats["companies_failed"] += 1
+                note(f"FAILED  {company['name']}: {error}")
+                continue
 
-    failed = fetch_all(companies, last_try=not RETRY_WAITS)
-    for attempt, wait in enumerate(RETRY_WAITS, start=1):
-        if not failed:
-            break
-        note(f"{len(failed)} companies failed; trying again in {wait} seconds...")
-        time.sleep(wait)
-        failed = fetch_all(failed, last_try=attempt == len(RETRY_WAITS))
+            seen = len(jobs)
+            keywords = title_keywords.get(company["id"])
+            if keywords:  # huge feeds: drop unrelated jobs before they reach the database
+                jobs = [job for job in jobs if title_matches(job.title, keywords)]
+            fetched = [(job, filter_reason(job.title, job.location, job.description, job.posted_at,
+                                              starred=bool(company["starred"]), category=company["category"]))
+                       for job in jobs]
+            new, closed = db.save_fetched_jobs(company["id"], fetched)
+            db.record_fetch_result(company["id"], ok=True)
+            kept = sum(1 for _, reason in fetched if reason is None)
+            stats["companies_ok"] += 1
+            stats["jobs_seen"] += seen
+            stats["jobs_new"] += new
+            stats["jobs_closed"] += closed
+            note(f"ok      {company['name']}: {seen} jobs"
+                 + (f", {len(jobs)} match its title keywords" if keywords else "")
+                 + f" ({kept} kept), {new} new, {closed} closed")
 
     note(
         f"Fetch done: {stats['companies_ok']} companies ok, {stats['companies_failed']} failed, "

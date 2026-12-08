@@ -6,6 +6,7 @@ it fixed."""
 
 import gzip
 import sqlite3
+import threading
 from datetime import date, datetime, timedelta, timezone
 
 import httpx
@@ -229,6 +230,44 @@ def test_a_company_that_keeps_failing_keeps_its_jobs_open(daily_run):
         result = daily_run([], feed=broken_feed)
     assert result.stats["companies_failed"] == 1
     assert result.job("Solutions Engineer")["closed"] == 0
+
+
+def test_a_failed_site_is_retried_without_waiting_for_the_slowest_one(daily_run):
+    """Microsoft takes minutes to read. A site that failed used to wait for the
+    slowest site to finish before its retry; now each site retries on its own."""
+    quick_retried = threading.Event()
+    asked = []
+
+    def feed(ats_id):
+        asked.append(ats_id)
+        if ats_id == "quick":
+            if asked.count("quick") == 1:
+                raise ConnectionResetError("Connection reset by peer")
+            quick_retried.set()
+            return [posting("Strategy Intern")]
+        if not quick_retried.wait(timeout=5):  # the slow site is still loading meanwhile
+            raise TimeoutError("the quick site was not retried while this one was loading")
+        return [posting("Solutions Engineer")]
+
+    slow = COMPANY.model_copy(update={"id": "slow", "name": "Slow Co", "ats_id": "slow"})
+    quick = COMPANY.model_copy(update={"id": "quick", "name": "Quick Co", "ats_id": "quick"})
+    result = daily_run([], feed=feed, companies=[slow, quick])
+
+    assert result.stats["companies_ok"] == 2
+    assert asked.count("slow") == 1
+
+
+def test_only_the_last_try_counts_as_a_failure(daily_run, monkeypatch):
+    monkeypatch.setattr(run_daily, "RETRY_WAITS", [0, 0, 0])
+
+    def broken_feed(ats_id):
+        raise TimeoutError("The read operation timed out")
+
+    result = daily_run([], feed=broken_feed)
+    assert result.stats["companies_failed"] == 1
+    health = db.company_health().set_index("id")
+    assert health.loc[COMPANY.id, "fail_streak"] == 1
+    assert db.last_finished_run()["failed_companies"] == ["Acme AI"]
 
 
 def test_each_run_makes_a_readable_backup_and_keeps_14(daily_run, tracker):
