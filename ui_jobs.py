@@ -84,7 +84,7 @@ def preset_bar():
     """A row of one-click presets, then 'Save current filters as a preset'."""
     mine = user_presets()
     with st.container(horizontal=True, wrap=True, gap="small", vertical_alignment="center", key="presets"):
-        st.caption("Presets:")
+        st.caption("Presets:", width="content")
         for i, preset in enumerate(BUILT_IN_PRESETS):
             st.button(preset["name"], key=f"preset_b{i}", on_click=apply_preset, args=(preset["filters"],))
         for i, preset in enumerate(mine):

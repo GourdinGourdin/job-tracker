@@ -407,3 +407,42 @@ def test_current_filters_can_be_saved_as_a_preset_that_survives_a_restart(dashbo
 
     restarted.button(key="preset_del_0").click().run()
     assert not [b for b in restarted.button if b.label == "July only"]
+
+
+# ------------------------------------------------------------------ theme
+
+SETTINGS = ":material/settings: Settings"
+
+
+@pytest.fixture
+def restore_theme():
+    from streamlit import config
+    before = {name: config.get_option(f"theme.{name}") for name in ("base", "backgroundColor", "textColor")}
+    yield
+    for name, value in before.items():
+        config.set_option(f"theme.{name}", value)
+
+
+def page_css(app) -> str:
+    return next(m.value for m in app.markdown if "<style>" in m.value)
+
+
+def test_theme_is_cream_until_you_pick_dark_and_dark_is_remembered(dashboard, restore_theme):
+    from streamlit import config
+    app = dashboard(JOBS, ANSWERS)
+    assert "--paper-card:#FFFCF6" in page_css(app)
+
+    app = open_tab(app, SETTINGS)
+    app.segmented_control(key="theme_choice").set_value("Dark").run()
+    assert not app.exception, app.exception
+    assert "--paper-card:#26221D" in page_css(app)
+    assert config.get_option("theme.base") == "dark"
+
+    restarted = AppTest.from_file(APP, default_timeout=30)
+    restarted.run()
+    assert "--paper-card:#26221D" in page_css(restarted)  # remembered across restarts
+
+    restarted = open_tab(restarted, SETTINGS)
+    restarted.segmented_control(key="theme_choice").set_value("Cream").run()
+    assert "--paper-card:#FFFCF6" in page_css(restarted)
+    assert config.get_option("theme.base") == "light"

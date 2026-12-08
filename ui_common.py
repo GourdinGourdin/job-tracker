@@ -164,8 +164,8 @@ def fits_start(jobs: pd.DataFrame) -> pd.Series:
     return jobs["start_timing"].isin(["good", "unknown"])
 
 
-# Extra styles for the job cards, tuned for the light cream theme
-# (.streamlit/config.toml). Accent = terracotta #B5562B.
+# Extra styles for the job cards. Every colour is a variable (--name), set per
+# theme in THEMES below, so the cream and dark themes share one stylesheet.
 CSS = """
 <style>
 /* Header: title on the left, counters on the right; wraps on narrow windows. */
@@ -174,14 +174,14 @@ CSS = """
 .app-title {font-size:1.6rem; font-weight:700; line-height:1.2;}
 .app-sub {opacity:.6; font-size:.82rem; margin-top:.2rem;}
 .stats {display:flex; flex-wrap:wrap; gap:.5rem;}
-.stat {border:1px solid #E3D9C6; background:#FFFCF6; border-radius:.6rem; padding:.35rem .75rem;
+.stat {border:1px solid var(--line); background:var(--paper-card); border-radius:.6rem; padding:.35rem .75rem;
        display:flex; align-items:baseline; gap:.4rem; white-space:nowrap;}
 .stat b {font-size:1.15rem;}
 .stat span {opacity:.65; font-size:.8rem;}
-.stat.accent {border-color:rgba(181,86,43,.45); background:rgba(181,86,43,.09); color:#8F4120;}
+.stat.accent {border-color:rgba(var(--accent-rgb),.45); background:rgba(var(--accent-rgb),.09); color:var(--accent-text);}
 
 /* Company logo: favicon or a coloured initial. */
-.logo {width:20px; height:20px; border-radius:5px; vertical-align:middle; background:#fff; box-shadow:0 0 0 1px rgba(60,40,20,.08); object-fit:contain;}
+.logo {width:20px; height:20px; border-radius:5px; vertical-align:middle; background:#fff; box-shadow:0 0 0 1px var(--shadow); object-fit:contain;}
 .logo.initial {display:inline-flex; align-items:center; justify-content:center; color:#fff;
                font-size:.7rem; font-weight:700;}
 
@@ -200,21 +200,21 @@ CSS = """
     {width:100% !important; height:100% !important; min-height:0; opacity:0; cursor:pointer;}
 .jrow {display:flex; align-items:center; gap:.6rem; padding:.45rem .6rem; border-radius:.5rem;
        border:1px solid transparent; transition:background .12s;}
-[class*="st-key-row_"]:hover .jrow {background:rgba(120,90,50,.06);}
-.jrow.sel {background:#FFFCF6 !important; border-color:rgba(181,86,43,.45); box-shadow:0 1px 3px rgba(60,40,20,.08);}
+[class*="st-key-row_"]:hover .jrow {background:var(--hover);}
+.jrow.sel {background:var(--paper-card) !important; border-color:rgba(var(--accent-rgb),.45); box-shadow:0 1px 3px var(--shadow);}
 .jrow.gone {opacity:.35;} .jrow.gone .rtitle {text-decoration:line-through;}
 .rmain {min-width:0; flex:1;}
 .rtitle {font-size:.86rem; font-weight:550; line-height:1.25; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
 .rsub {font-size:.74rem; opacity:.6; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
 .rtag {margin-left:.35rem; padding:0 .3rem; border-radius:.3rem; font-size:.68rem;
-       background:rgba(181,86,43,.12); color:#8F4120; opacity:1;}
+       background:rgba(var(--accent-rgb),.12); color:var(--accent-text); opacity:1;}
 .rscore {flex:none; min-width:1.9rem; text-align:center; font-size:.78rem; font-weight:700;
          padding:.15rem .3rem; border-radius:.4rem;}
 .rscore.big {min-width:2.8rem; font-size:1.15rem; padding:.45rem .4rem; border-radius:.6rem;}
-.rscore.high {background:#DCEFD9; color:#2F6B2A;}
-.rscore.mid  {background:#F8E6C4; color:#8A5A10;}
-.rscore.low  {background:#ECE6DA; color:#7A7064;}
-.rscore.none {background:transparent; color:#A39A8C;}
+.rscore.high {background:var(--high-bg); color:var(--high-fg);}
+.rscore.mid  {background:var(--mid-bg); color:var(--mid-fg);}
+.rscore.low  {background:var(--low-bg); color:var(--low-fg);}
+.rscore.none {background:transparent; color:var(--none-fg);}
 .rside {flex:none; display:flex; flex-direction:column; align-items:flex-end; gap:.15rem;}
 .rage {font-size:.68rem; opacity:.5; white-space:nowrap;}
 .pager-text {font-size:.78rem; opacity:.6; white-space:nowrap;}
@@ -227,22 +227,22 @@ CSS = """
 .dtitle a {color:inherit; text-decoration:none;} .dtitle a:hover {text-decoration:underline;}
 .dmeta {font-size:.8rem; opacity:.6;}
 .dfit {display:flex; gap:.75rem; align-items:flex-start; margin-top:.9rem; padding:.7rem .8rem;
-       border-radius:.6rem; background:#FFFCF6; border:1px solid #EAE1D0;}
+       border-radius:.6rem; background:var(--paper-card); border:1px solid var(--line-soft);}
 .dfit.muted {font-size:.82rem; opacity:.6;}
 .dreason {font-size:.86rem; line-height:1.45;}
 .chips {margin-top:.4rem; display:flex; flex-wrap:wrap; gap:.3rem;}
 .chip {font-size:.72rem; padding:.05rem .45rem; border-radius:.35rem;
-       background:rgba(181,86,43,.1); color:#8F4120;}
-.chip.ok {background:#E2F0DE; color:#2F6B2A;}
-.chip.warn {background:#F8E9CC; color:#8A5A10;}
+       background:rgba(var(--accent-rgb),.1); color:var(--accent-text);}
+.chip.ok {background:var(--high-bg); color:var(--high-fg);}
+.chip.warn {background:var(--mid-bg); color:var(--mid-fg);}
 .parts {flex-basis:100%; font-size:.72rem; opacity:.5; margin-top:.1rem;}
-.dwarn {margin-top:.5rem; font-size:.78rem; color:#9A6212;}
+.dwarn {margin-top:.5rem; font-size:.78rem; color:var(--warn-text);}
 .dlocs {margin-top:.6rem; font-size:.8rem;}
 .dlocs ul {margin:.2rem 0 0; padding-left:1.1rem; columns:2; column-gap:1.5rem;}
 .dlocs li {margin:0 0 .15rem;}
-.dlocs a {color:#8F4120;}
+.dlocs a {color:var(--accent-text);}
 .jdesc {font-size:.86rem; line-height:1.6; opacity:.88; margin-top:.6rem; padding-top:.9rem;
-        border-top:1px solid #EAE1D0; overflow-wrap:anywhere; max-width:46rem;}
+        border-top:1px solid var(--line-soft); overflow-wrap:anywhere; max-width:46rem;}
 .jdesc p {margin:0 0 .75rem;}
 .jdesc h5 {font-size:.9rem; font-weight:650; margin:1.2rem 0 .4rem; padding:0; opacity:1;}
 .jdesc ul {margin:0 0 .85rem; padding-left:1.2rem;}
@@ -264,25 +264,81 @@ CSS = """
 .pc-title {font-size:.88rem; font-weight:600; line-height:1.3; margin-top:.25rem;}
 .pc-title a {color:inherit; text-decoration:none;} .pc-title a:hover {text-decoration:underline;}
 .pc-meta {font-size:.72rem; opacity:.5; margin-top:.15rem;}
-.pc-next {font-size:.76rem; margin-top:.3rem; color:#8F4120;}
-.pc-next.overdue {color:#C0392B; font-weight:600;}
+.pc-next {font-size:.76rem; margin-top:.3rem; color:var(--accent-text);}
+.pc-next.overdue {color:var(--overdue); font-weight:600;}
 .pc-contact {font-size:.74rem; opacity:.75; margin-top:.25rem;}
 .funnel {display:flex; flex-wrap:wrap; align-items:baseline; gap:.3rem .5rem; font-size:.82rem; margin:.1rem 0 .6rem;}
 .funnel b {font-size:1rem;} .funnel .fstage span {opacity:.65; margin-left:.25rem;}
 .funnel .frate {font-size:.72rem; opacity:.55;}
 .funnel-table {font-size:.8rem; width:100%;} .funnel-table td, .funnel-table th {padding:.15rem .5rem; text-align:right;}
 .funnel-table td:first-child, .funnel-table th:first-child {text-align:left;}
-.pcard.sel .pc-title {color:#8F4120;}
+.pcard.sel .pc-title {color:var(--accent-text);}
 /* Cards (pipeline, bordered containers) sit on a slightly lighter paper. */
 [data-testid="stVerticalBlockBorderWrapper"]:has(> div > [class*="st-key-pcard_"]),
-[class*="st-key-pcard_"], [class*="st-key-pane_"] {background:#FFFCF6;}
-.app-title {color:#2B2620; letter-spacing:-.01em;}
+[class*="st-key-pcard_"], [class*="st-key-pane_"] {background:var(--paper-card);}
+.app-title {color:var(--title); letter-spacing:-.01em;}
+.alert-count {color:var(--alert);}
+.undo-text {font-size:.85rem; opacity:.8;}
 </style>
 """
 
 
+THEMES = {
+    # Cream is .streamlit/config.toml's look; dark is the same paper, at night.
+    "Cream": {
+        "streamlit": {"base": "light", "primaryColor": "#B5562B", "backgroundColor": "#FAF6EE",
+                      "secondaryBackgroundColor": "#F1EADB", "textColor": "#2B2620", "borderColor": "#E3D9C6"},
+        "css": {"paper-card": "#FFFCF6", "line": "#E3D9C6", "line-soft": "#EAE1D0", "accent-rgb": "181,86,43",
+                "accent-text": "#8F4120", "shadow": "rgba(60,40,20,.08)", "hover": "rgba(120,90,50,.06)",
+                "high-bg": "#DCEFD9", "high-fg": "#2F6B2A", "mid-bg": "#F8E6C4", "mid-fg": "#8A5A10",
+                "low-bg": "#ECE6DA", "low-fg": "#7A7064", "none-fg": "#A39A8C", "warn-text": "#9A6212",
+                "overdue": "#C0392B", "title": "#2B2620", "alert": "#A8461B"},
+    },
+    "Dark": {
+        "streamlit": {"base": "dark", "primaryColor": "#D9743F", "backgroundColor": "#1E1B17",
+                      "secondaryBackgroundColor": "#2A2621", "textColor": "#EDE6DA", "borderColor": "#3D372F"},
+        "css": {"paper-card": "#26221D", "line": "#3D372F", "line-soft": "#35302A", "accent-rgb": "217,116,63",
+                "accent-text": "#F0A57A", "shadow": "rgba(0,0,0,.35)", "hover": "rgba(255,240,220,.05)",
+                "high-bg": "#24402A", "high-fg": "#A6DCA0", "mid-bg": "#4A3A1C", "mid-fg": "#F2C979",
+                "low-bg": "#3A352E", "low-fg": "#BDB4A6", "none-fg": "#8A8174", "warn-text": "#F2C979",
+                "overdue": "#FF8A7A", "title": "#EDE6DA", "alert": "#F0A57A"},
+    },
+}
+DEFAULT_THEME = "Cream"
+THEME_SETTING = "theme"
+
+
+def current_theme() -> str:
+    name = db.get_setting(THEME_SETTING, DEFAULT_THEME)
+    return name if name in THEMES else DEFAULT_THEME
+
+
+def set_theme(name: str) -> None:
+    if name in THEMES:
+        db.set_setting(THEME_SETTING, name)
+
+
+def apply_theme() -> None:
+    """Give Streamlit's own widgets the chosen theme's colours. config.toml only
+    sets the starting (cream) theme, so the choice saved in the database is applied
+    here. Streamlit sends the theme to the browser at the start of each run, so after
+    a change the page runs once more to show it."""
+    from streamlit import config
+    wanted = THEMES[current_theme()]["streamlit"]
+    changed = False
+    for option, value in wanted.items():
+        if config.get_option(f"theme.{option}") != value:
+            config.set_option(f"theme.{option}", value)
+            changed = True
+    if changed and not st.session_state.get("_theme_rerun"):
+        st.session_state._theme_rerun = True  # at most one extra run, whatever happens
+        st.rerun()
+    st.session_state._theme_rerun = False
+
+
 def inject_css() -> None:
-    st.markdown(CSS, unsafe_allow_html=True)
+    colours = ";".join(f"--{name}:{value}" for name, value in THEMES[current_theme()]["css"].items())
+    st.markdown(CSS.replace("<style>", f"<style>\n:root {{{colours}}}", 1), unsafe_allow_html=True)
 
 
 def search_jobs(df: pd.DataFrame, query: str) -> pd.DataFrame:
