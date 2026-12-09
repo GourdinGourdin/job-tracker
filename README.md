@@ -18,8 +18,7 @@ uv run python run_daily.py          # first update: reads the companies, then sc
 uv run streamlit run app.py         # opens the dashboard in your browser
 ```
 
-The dashboard is a small web page served by your own Mac, so its address (`localhost:8501`) only
-works on the computer running it: to show it to others, share your screen. Add your CV and brief in
+To show it to others, share your screen. Add your CV and brief in
 the **Settings** tab: they are saved in `data/profile/` on your Mac and never uploaded. The company
 list is `data/companies.yaml`.
 
@@ -64,7 +63,7 @@ Open a terminal in this folder (`job-tracker`), then:
 
 2. Open the dashboard. It runs all the time in the background (a macOS LaunchAgent,
    `~/Library/LaunchAgents/com.jobtracker.dashboard.plist`): it starts when you log in and
-   restarts itself if it stops. Open it in your browser at `localhost:8501` (on this Mac only).
+   restarts itself if it stops.
 
    - After changing the code:  `launchctl kickstart -k gui/$(id -u)/com.jobtracker.dashboard`
    - To turn it off for good:  `launchctl bootout gui/$(id -u)/com.jobtracker.dashboard`, then delete the plist
