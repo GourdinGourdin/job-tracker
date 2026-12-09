@@ -39,6 +39,18 @@ def _slots(url: str) -> threading.Semaphore:
         return _site_slots[host]
 
 
+MAX_RETRY_AFTER = 120  # seconds: a site asking for longer is tried again at the next round
+
+
+def retry_after(response: httpx.Response, default: float) -> float:
+    """The wait a 429 asks for ("Retry-After: 20"), else our own; never more than MAX_RETRY_AFTER."""
+    try:
+        asked = float(response.headers.get("Retry-After", ""))
+    except ValueError:
+        return default
+    return min(max(asked, default), MAX_RETRY_AFTER)
+
+
 def _request(method: str, url: str, **kwargs) -> httpx.Response:
     # The slot is kept while waiting after a 429: the site is asked less until it recovers.
     with _slots(url):
@@ -46,7 +58,7 @@ def _request(method: str, url: str, **kwargs) -> httpx.Response:
         for wait in RATE_LIMIT_WAITS:
             if response.status_code != 429:
                 break
-            time.sleep(wait)
+            time.sleep(retry_after(response, wait))
             response = _client.request(method, url, **kwargs)
     response.raise_for_status()
     return response

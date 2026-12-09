@@ -484,3 +484,13 @@ def test_workday_posted_text_becomes_a_date(text, days):
 
     today = datetime(2026, 12, 3, tzinfo=timezone.utc)
     assert posted_date(text, today) == today - timedelta(days=days)
+
+
+def test_a_429_waits_as_long_as_the_site_asks_within_limits():
+    from fetchers.base import retry_after
+    asks = lambda value: httpx.Response(429, headers={"Retry-After": value} if value else {})
+    assert retry_after(asks("45"), 10) == 45
+    assert retry_after(asks("2"), 10) == 10       # never shorter than our own wait
+    assert retry_after(asks("3600"), 10) == 120   # never longer than 2 minutes
+    assert retry_after(asks(None), 30) == 30
+    assert retry_after(asks("Wed, 21 Oct 2026 07:28:00 GMT"), 30) == 30
