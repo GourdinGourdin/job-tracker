@@ -1,7 +1,27 @@
 # Shortlist
 
-Finds new AI / tech / data job postings at the companies you watch, and tracks your applications.
-Full design: [../.plans/job-tracker-spec.md](../.plans/job-tracker-spec.md)
+For students looking for a first job: every morning Shortlist reads the careers sites of 100+
+companies, keeps only the postings that fit you, scores them with an AI that runs on your own Mac,
+and tracks your applications. Nothing is hosted online: each person runs their own copy.
+
+![Shortlist's Triage tab: jobs ranked by fit score, the selected job's details on the right](landing/img/triage-cream.png)
+
+## Run it on your Mac
+
+You need a Mac (Apple Silicon recommended), [uv](https://docs.astral.sh/uv/) and [Ollama](https://ollama.com).
+
+```bash
+git clone <this repository> shortlist && cd shortlist
+uv sync
+ollama pull ministral-3:8b          # the scoring model, about 6 GB, downloaded once
+uv run python run_daily.py          # first update: reads the companies, then scores
+uv run streamlit run app.py         # opens the dashboard in your browser
+```
+
+The dashboard is a small web page served by your own Mac, so its address (`localhost:8501`) only
+works on the computer running it: to show it to others, share your screen. Add your CV and brief in
+the **Settings** tab: they are saved in `data/profile/` on your Mac and never uploaded. The company
+list is `data/companies.yaml`.
 
 ## How scoring works (private by design)
 
@@ -44,7 +64,7 @@ Open a terminal in this folder (`job-tracker`), then:
 
 2. Open the dashboard. It runs all the time in the background (a macOS LaunchAgent,
    `~/Library/LaunchAgents/com.jobtracker.dashboard.plist`): it starts when you log in and
-   restarts itself if it stops. Just open http://localhost:8501.
+   restarts itself if it stops. Open it in your browser at `localhost:8501` (on this Mac only).
 
    - After changing the code:  `launchctl kickstart -k gui/$(id -u)/com.jobtracker.dashboard`
    - To turn it off for good:  `launchctl bootout gui/$(id -u)/com.jobtracker.dashboard`, then delete the plist
@@ -56,7 +76,7 @@ Open a terminal in this folder (`job-tracker`), then:
    uv run streamlit run app.py
    ```
 
-   Then go to http://localhost:8501. You can also click **Run now** in the Settings tab instead of step 1.
+   It opens in your browser. You can also click **Run now** in the Settings tab instead of step 1.
 
 ### The four tabs
 
@@ -72,15 +92,15 @@ Open a terminal in this folder (`job-tracker`), then:
 
 ### Demo mode
 
-For showing Shortlist on a projector: switch on **Demo mode** in Settings (next to the theme), or open
-http://localhost:8501/?demo=1. It hides your notes, contacts, follow-ups, next steps, application details
+For showing Shortlist on a projector or a shared screen: switch on **Demo mode** in Settings (next to
+the theme). It hides your notes, contacts, follow-ups, next steps, application details
 and kits, your CV and brief, and your dismiss reasons. Jobs, scores and the AI's reasons stay. A "Demo mode"
-pill shows in the header. It is remembered until you switch it off (or open `?demo=0`).
+pill shows in the header. It is remembered until you switch it off.
 
 ## Landing page
 
 `landing/index.html` is the one-page pitch for **Shortlist** (Tailwind from its online script, no build step).
-Double-click it to open; its buttons go to the dashboard at http://localhost:8501. It follows the Mac's
+Double-click it to open; its buttons open the Shortlist dashboard running on the same Mac. It follows the Mac's
 light/dark setting and works without Wi-Fi (it falls back to `landing/tailwind-offline.css`; logos then show initials).
 To refresh its dashboard screenshots and numbers, see [landing/screenshots.md](landing/screenshots.md).
 

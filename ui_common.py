@@ -247,7 +247,7 @@ div:has(> .st-key-list_tr), div:has(> .st-key-list_ex)
        border:1px solid transparent; transition:background-color 120ms ease-out;}
 @media (hover:hover) {[class*="st-key-row_"]:hover .jrow {background:var(--hover);}}
 .jrow.sel {background:var(--paper-card) !important; border-color:rgba(var(--accent-rgb),.5);
-           box-shadow:inset 3px 0 0 var(--accent), 0 1px 3px var(--shadow);}
+           box-shadow:0 1px 3px var(--shadow);}
 .jrow.gone {opacity:.4;} .jrow.gone .rtitle {text-decoration:line-through;}
 .rmain {min-width:0; flex:1;}
 .rtitle {font-size:.96rem; font-weight:600; line-height:1.3; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
