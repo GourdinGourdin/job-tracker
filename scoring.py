@@ -20,6 +20,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import statistics
 import subprocess
 import sys
@@ -268,14 +269,14 @@ class SetupError(Exception):
 
 
 class OllamaDown(SetupError):
-    """The Ollama app isn't answering (not open, quit, or restarting for an update)."""
+    """Ollama isn't answering (not started, quit, or restarting for an update)."""
 
 
 OLLAMA_RESTARTS_PER_RUN = 3
 
 
 def ensure_ollama_running(wait_seconds: int = 90) -> bool:
-    """Open the Ollama app in the background if it isn't answering, and wait until it does.
+    """Start Ollama's background server if it isn't answering, and wait until it does.
     Returns True when Ollama answers."""
     def answers() -> bool:
         try:
@@ -348,7 +349,7 @@ def _call_ollama(system: str, user: str, model: str = MODEL) -> tuple[JobScore, 
     try:
         response = _client.post(f"{OLLAMA_URL}/api/chat", json=body)
     except (httpx.ConnectError, httpx.RemoteProtocolError):
-        raise OllamaDown("Ollama is not running. Open the Ollama app, then try again.")
+        raise OllamaDown("Ollama is not running and couldn't be started.")
     if response.status_code == 404:
         raise SetupError(f"The model {model} is not downloaded. In a terminal, run:  ollama pull {model}")
     response.raise_for_status()
@@ -425,6 +426,33 @@ def jobs_in_priority_order(rescore: bool = False) -> list[dict]:
     return [dict(j) for j in jobs]
 
 
+NETWORK_WAIT_SECONDS = 600   # a network blip: wait up to 10 minutes for it to come back
+NETWORK_POLL_SECONDS = 15
+NETWORK_WAITS_PER_RUN = 3     # then stop: the rest is scored next run
+
+
+def network_up(url: str) -> bool:
+    """Can the Mac reach this job's site? Tests replace this."""
+    host = httpx.URL(url).host or "www.google.com"
+    try:
+        socket.create_connection((host, 443), timeout=5).close()
+        return True
+    except OSError:
+        return False
+
+
+def wait_for_network(url: str, log=print) -> bool:
+    """Wait until the job's site answers again. True if it did within NETWORK_WAIT_SECONDS."""
+    log(f"Network problem: waiting for it to come back (up to {NETWORK_WAIT_SECONDS // 60} minutes)...")
+    deadline = time.monotonic() + NETWORK_WAIT_SECONDS
+    while time.monotonic() < deadline:
+        if network_up(url):
+            log("Network back.")
+            return True
+        time.sleep(NETWORK_POLL_SECONDS)
+    return network_up(url)
+
+
 class PageGone(Exception):
     """The job's page answered "404 Not Found" or "410 Gone": the posting was taken down."""
 
@@ -453,20 +481,30 @@ def score_pending(max_jobs: int | None = None, max_minutes: float | None = None,
         jobs = jobs[:max_jobs]
     log(f"Scoring {len(jobs)} jobs with {MODEL} ({PROVIDER})...")
     if PROVIDER == "ollama" and jobs and not ensure_ollama_running():
-        log("Stopped: Ollama didn't start. Open the Ollama app, then try again.")
+        log("Stopped: Ollama didn't start. The jobs will be scored next run.")
         stats["stopped_early"] = True
         return stats
 
     started = time.monotonic()
     errors_in_a_row = 0
     restarts = 0
+    network_waits = 0
     for job in jobs:
         if max_minutes is not None and time.monotonic() - started > max_minutes * 60:
             stats["stopped_early"] = True
             log(f"Time limit reached; the remaining jobs will be scored next run.")
             break
         try:
-            ensure_description(job)
+            try:
+                ensure_description(job)
+            except httpx.TransportError as error:
+                # No internet or DNS for a moment: not this job's fault. Wait, then retry it once.
+                network_waits += 1
+                if network_waits > NETWORK_WAITS_PER_RUN or not wait_for_network(job["url"], log):
+                    log(f"Stopped: no internet ({error}). The remaining jobs will be scored next run.")
+                    stats["stopped_early"] = True
+                    break
+                ensure_description(job)
             years = prefilter.years_asked(job["description"])
             if (not rescore and years is not None and years >= prefilter.MIN_YEARS_ASKED
                     and not prefilter.ENTRY.search(job["title"])):
@@ -480,7 +518,7 @@ def score_pending(max_jobs: int | None = None, max_minutes: float | None = None,
                 restarts += 1
                 if restarts > OLLAMA_RESTARTS_PER_RUN or not ensure_ollama_running():
                     raise
-                log("Ollama had stopped; opened it again.")
+                log("Ollama had stopped; started it again.")
                 score, tokens = call_model(system, job_prompt(job))
         except (RateLimited, SetupError) as error:
             log(f"Stopped: {error}")
@@ -497,7 +535,7 @@ def score_pending(max_jobs: int | None = None, max_minutes: float | None = None,
             errors_in_a_row += 1
             log(f"error   {job['company']} · {job['title']}: {error}")
             if errors_in_a_row >= 5:
-                log("5 errors in a row: stopping. Check your key and internet connection.")
+                log("5 errors in a row: stopping. The remaining jobs will be scored next run.")
                 stats["stopped_early"] = True
                 break
             continue

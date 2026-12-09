@@ -87,7 +87,13 @@ def call_model(system: str, user: str) -> ApplicationKit:
     try:
         response = scoring._client.post(f"{scoring.OLLAMA_URL}/api/chat", json=body)
     except httpx.ConnectError:
-        raise KitError("The local model isn't running. Open the Ollama app, then try again.")
+        # Start Ollama's background server (never the app) and try once more.
+        if not scoring.ensure_ollama_running():
+            raise KitError("The local model isn't running and couldn't be started. Try again in a minute.")
+        try:
+            response = scoring._client.post(f"{scoring.OLLAMA_URL}/api/chat", json=body)
+        except httpx.ConnectError:
+            raise KitError("The local model isn't running and couldn't be started. Try again in a minute.")
     if response.status_code == 404:
         raise KitError(f"The model {MODEL} isn't downloaded yet. Ask for help installing it, then try again.")
     response.raise_for_status()

@@ -561,7 +561,9 @@ def test_a_job_whose_page_is_gone_is_closed_and_never_tried_again(daily_run, mon
     assert tried.count("Gone Role 0") == 1
 
 
-def test_a_network_error_while_scoring_is_tried_again_next_run(daily_run, monkeypatch):
+def test_a_network_blip_while_scoring_is_retried_at_once(daily_run, monkeypatch):
+    """On Dec 8 a DNS blip on Vinci's site made 5 jobs fail in a row and scoring stopped
+    for the day. Now scoring waits for the network and retries the same job."""
     tried = []
 
     def description(job):
@@ -571,11 +573,29 @@ def test_a_network_error_while_scoring_is_tried_again_next_run(daily_run, monkey
         return "Join our team."
 
     monkeypatch.setattr(scoring, "DESCRIPTIONS", {COMPANY.ats: description})
-    first = daily_run([posting("Strategy Intern", description="")])
-    assert first.job("Strategy Intern")["fit_score"] is None
-    assert first.job("Strategy Intern")["closed"] == 0
-    second = daily_run([posting("Strategy Intern", description="")])
-    assert second.job("Strategy Intern")["fit_score"] is not None
+    result = daily_run([posting("Strategy Intern", description="")])
+    assert result.job("Strategy Intern")["fit_score"] is not None
+    assert tried == ["Strategy Intern", "Strategy Intern"]
+
+
+def test_with_no_internet_scoring_stops_and_tries_again_next_run(daily_run, monkeypatch):
+    internet = {"up": False}
+    monkeypatch.setattr(scoring, "network_up", lambda url: internet["up"])
+    monkeypatch.setattr(scoring, "NETWORK_WAIT_SECONDS", 0)
+
+    def description(job):
+        if not internet["up"]:
+            raise httpx.ConnectError("[Errno 8] nodename nor servname provided, or not known")
+        return "Join our team."
+
+    monkeypatch.setattr(scoring, "DESCRIPTIONS", {COMPANY.ats: description})
+    jobs = [posting(f"Strategy Intern {n}", description="") for n in range(3)]
+    first = daily_run(jobs)
+    assert all(first.job(f"Strategy Intern {n}")["fit_score"] is None for n in range(3))
+    assert all(first.job(f"Strategy Intern {n}")["closed"] == 0 for n in range(3))
+    internet["up"] = True
+    second = daily_run(jobs)
+    assert all(second.job(f"Strategy Intern {n}")["fit_score"] is not None for n in range(3))
 
 
 def test_scoring_restarts_ollama_when_it_stops_midway(daily_run, monkeypatch):

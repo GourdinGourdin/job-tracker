@@ -136,7 +136,7 @@ def test_the_kit_shows_a_friendly_message_when_ollama_is_off(pipeline, monkeypat
     app = open_card(pipeline({"Strong Fit Role": "applied"}), "Strong Fit Role")
     app.button(key=f"kit_pl_{key_of('Strong Fit Role')}").click().run()
     assert not app.exception, app.exception
-    assert any("Open the Ollama app" in w.value for w in app.warning)
+    assert any("couldn't be started" in w.value for w in app.warning)
     assert job("Strong Fit Role")["notes"] is None
 
 

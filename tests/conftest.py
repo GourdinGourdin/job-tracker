@@ -66,6 +66,8 @@ def tracker(tmp_path, monkeypatch):
     monkeypatch.setattr(run_daily, "start_ollama", lambda: None)
     monkeypatch.setattr(run_daily, "network_up", lambda: True)  # never checks the real network
     monkeypatch.setattr(scoring, "ensure_ollama_running", lambda: True)  # never starts the real Ollama
+    monkeypatch.setattr(scoring, "network_up", lambda url: True)  # no real network checks
+    monkeypatch.setattr(scoring, "NETWORK_POLL_SECONDS", 0)
     monkeypatch.setattr(application_kit, "_launch_worker", lambda: None)  # tests call application_kit.work()
     # A Wednesday, so the Sunday weekly review stays out of tests that don't ask for it.
     monkeypatch.setattr(run_daily, "today", lambda: date(2026, 12, 9))
