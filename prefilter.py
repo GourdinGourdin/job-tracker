@@ -117,7 +117,7 @@ def target_area(location: str | None) -> str:
         return "vague"
     if any(p.region == "Île-de-France" or p.city == "london" for p in places):
         return "home"
-    if any(p.city is None and p.country in (None, "FR", "GB") for p in places):
+    if any(p.city is None and p.region is None and p.country in (None, "FR", "GB") for p in places):
         return "vague"
     if any(p.country in ABROAD_COUNTRIES for p in places):
         return "abroad"

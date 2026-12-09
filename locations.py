@@ -124,7 +124,7 @@ class Place:
     def label(self) -> str:
         if self.city_label is None and self.country is None:
             return CONTINENTS.get(self.continent, "?")
-        place = self.city_label or (self.region if self.country == "US" else None)
+        place = self.city_label or self.region
         parts = [place, COUNTRIES[self.country]["name"] if self.country else None]
         return ", ".join(p for p in parts if p)
 
@@ -195,6 +195,22 @@ def _find_cities(segment: str, countries: set[str], states: set[str]) -> list[di
     return found
 
 
+# French regions, as job sites write them (French and English names). A small town missing
+# from the city list ("Vedène, Provence-Alpes-Côte d'Azur Region, France") still tells us
+# it isn't Paris.
+FRENCH_REGION_NAMES = {
+    **{norm(name): name for name in REGIONS["FR"].values()},
+    "paris region": "Île-de-France", "brittany": "Bretagne", "normandy": "Normandie",
+    "corsica": "Corse", "burgundy franche comte": "Bourgogne-Franche-Comté",
+    "provence": "Provence-Alpes-Côte d'Azur", "paca": "Provence-Alpes-Côte d'Azur",
+}
+
+
+def _find_french_regions(segment: str) -> list[str]:
+    n = f" {norm(segment)} "
+    return list(dict.fromkeys(region for name, region in FRENCH_REGION_NAMES.items() if f" {name} " in n))
+
+
 @lru_cache(maxsize=50_000)
 def parse_location(text: str | None) -> tuple[Place, ...]:
     """Every place mentioned in a job's location text."""
@@ -211,7 +227,10 @@ def parse_location(text: str | None) -> tuple[Place, ...]:
                 region=REGIONS.get(country, {}).get(city["admin1code"]),
                 country=country, continent=COUNTRIES.get(country, {}).get("continentcode"),
             ))
-        for code in countries - {c["countrycode"] for c in cities}:
+        regions = _find_french_regions(segment) if not cities and countries <= {"FR"} else []
+        for region in regions:
+            places.append(Place(None, None, region, "FR", "EU"))
+        for code in countries - {c["countrycode"] for c in cities} - ({"FR"} if regions else set()):
             places.append(Place(None, None, None, code, COUNTRIES[code]["continentcode"]))
         if states and not cities:
             for state in states:
