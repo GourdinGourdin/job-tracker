@@ -191,7 +191,10 @@ h3 {font-size:1.3rem !important; font-weight:700 !important; letter-spacing:-.01
 .app-mark .ink {stroke:var(--on-accent);}
 /* ---- Header: logo + name on the left, counters on the right; wraps on narrow windows ---- */
 .app-header {display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center;
-             gap:.75rem 1.5rem; margin:0 0 .35rem;}
+             gap:.75rem 1.5rem; margin:0;}
+.st-key-header_row {margin-bottom:.35rem;}
+/* "N companies to check": same height and corners as the number blocks next to it. */
+.st-key-to_check button {min-height:42px; border-radius:.7rem;}
 .app-title {display:flex; align-items:center; gap:.55rem; font-size:1.75rem; font-weight:750; line-height:1.15;
             color:var(--title); letter-spacing:-.025em;}
 .app-mark {width:2rem; height:2rem; flex:none; color:var(--accent);}

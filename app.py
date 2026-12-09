@@ -63,7 +63,7 @@ queue, counts = triage_summary()  # the queue includes low scores: Triage applie
 pills = "".join(f'<div class="stat{" accent" if i == 0 else ""}"><b>{value:,}</b><span>{label}</span></div>'
                 for i, (value, label) in enumerate(counts))
 scoring_note = f" · {to_score:,} jobs waiting for a score" if to_score else ""
-with st.container(horizontal=True, vertical_alignment="bottom", gap="small", key="header_row"):
+with st.container(horizontal=True, vertical_alignment="center", gap="small", key="header_row"):
     st.markdown(
         f'<div class="app-header"><div><div class="app-title">{LOGO_MARK}Shortlist'
         + ('<span class="demo-pill">Demo mode</span>' if demo else "") + '</div>'
