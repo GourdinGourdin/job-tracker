@@ -3,6 +3,23 @@
 Finds new AI / tech / data job postings at the companies you watch, and tracks your applications.
 Full design: [../.plans/job-tracker-spec.md](../.plans/job-tracker-spec.md)
 
+## How scoring works (private by design)
+
+Every job that passes the rules (places, level, no pure engineering, no 3+ years asked...) gets a
+fit score from 0 to 100, written by **Ministral 3 8B** (`ministral-3:8b`, Mistral AI's small open model)
+running **on this Mac through [Ollama](https://ollama.com)**. Your CV and brief never leave the
+laptop: no cloud AI, no API key, no account.
+
+- The model reads your CV and brief plus the job posting, and answers in a fixed JSON shape: three
+  marks out of 10 (role, level, CV fit), what you match (✓) and what you lack (⚠).
+  `scoring.py` turns the marks into the 0–100 score.
+- Ollama runs as a background server (`ollama serve`), started by the update when needed, never the
+  Ollama app window. The model is unloaded from memory 5 minutes after the last job.
+- One job takes about 10 seconds on an Apple Silicon Mac. Each morning's update scores for at most 25 minutes.
+- First setup: install Ollama, then `ollama pull ministral-3:8b`.
+- Another model: set `SCORING_MODEL` (for example `qwen3.5:4b`). Compare two models on the same
+  jobs with `uv run python scoring.py --compare ministral-3:8b qwen3.5:4b --limit 20`.
+
 ## Everyday use
 
 Open a terminal in this folder (`job-tracker`), then:
@@ -92,7 +109,7 @@ To refresh its dashboard screenshots and numbers, see [landing/screenshots.md](l
 ## Status
 
 - [x] Milestone 1–2: database, 4 job systems, 83 companies (55 automatic + 28 manual), dashboard
-- [x] Milestone 3 (code): AI fit score with Mistral (`scoring.py`). Needs `MISTRAL_API_KEY` in `.env`, an active Mistral plan, and your brief/CV. Test with `uv run python scoring.py --limit 20`
+- [x] Milestone 3: AI fit score with Ministral 3 8B running locally through Ollama (`scoring.py`). Test with `uv run python scoring.py --limit 20`
 - [ ] Milestone 4: big tech (Amazon, Microsoft, Google…) and Workday corporates
 - [ ] Milestone 5–8: learning from dismissals, daily schedule, company discovery, full guide
 
